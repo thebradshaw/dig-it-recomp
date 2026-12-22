@@ -1,0 +1,8 @@
+__pycache__/
+build*/
+generated/
+*.XRS
+*.EXE
+*.exe
+*.CFG
+*.zip
