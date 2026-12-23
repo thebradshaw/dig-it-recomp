@@ -400,7 +400,10 @@ void scene_draw(u8 *out, int width, double now) {
     vx = s->moved ? mix(old->camx, s->camx, t) : s->camx;
     vy = s->moved ? mix(old->camy, s->camy, t) : s->camy;
     int menu = s->kind == MENU && W > NORMAL_W;
-    if (menu) vx = vx * WIDE_W / NORMAL_W;
+    if (menu) {                                     // rounded once, after widening
+        int to = s->camx * WIDE_W / NORMAL_W;
+        vx = s->moved ? mix(old->camx * WIDE_W / NORMAL_W, to, t) : to;
+    }
     else if (W > NORMAL_W && !(s->kind == MAP && level < W)) {
         vx -= (W - NORMAL_W) / 2;
         if (vx > level - W) vx = level - W;
