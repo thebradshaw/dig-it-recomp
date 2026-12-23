@@ -43,8 +43,23 @@ static void repair_digit2(GameFile *f) {
 
 static struct { char name[16]; GameFile file; } cache[16];
 static int cached;
+static char dir[1024];
 
-const GameFile *data_open(const char *dir, const char *name) {
+const char *const game_files[GAME_FILES] = {"DIGIT0.XRS", "DIGIT1.XRS", "DIGIT2.XRS", "DIGIT3.XRS", "DIGIT4.XRS", "DIGITX.XRS"};
+
+int has_game(const char *where) {
+    char p[1100];
+    for (int i = 0; i < GAME_FILES; i++) if (!find_file(where, game_files[i], p, sizeof p)) return 0;
+    return 1;
+}
+
+void data_set_dir(const char *where) {      // before the game runs
+    while (cached) free(cache[--cached].file.data);
+    snprintf(dir, sizeof dir, "%s", where);
+}
+const char *data_dir(void) { return dir; }
+
+const GameFile *data_open(const char *name) {
     char path[1024];
     for (int i = 0; i < cached; i++)
         if (!strcmp(cache[i].name, name)) return &cache[i].file;
@@ -67,8 +82,8 @@ const GameFile *data_open(const char *dir, const char *name) {
 
 static u32 le32(const u8 *p) { return p[0] | p[1] << 8 | p[2] << 16 | (u32)p[3] << 24; }
 
-u8 *xrs_load(const char *name, u32 *size) {
-    const GameFile *g = data_open(host_data_dir(), "DIGITX.XRS");
+u8 *xrs_load(const char *archive, const char *name, u32 *size) {
+    const GameFile *g = data_open(archive);
     if (!g || g->size < 2) return NULL;
     u32 count = g->data[0] | g->data[1] << 8, base = 2 + count * 32, len = strlen(name);
     if (base > g->size) return NULL;

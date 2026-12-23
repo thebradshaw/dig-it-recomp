@@ -37,7 +37,7 @@ static void load_song(Blob *b) {
     while (n < 8 && c[n] > ' ') { name[n] = c[n]; n++; }
     strcpy(name + n, ".DAT");
     free(b->data);
-    b->data = xrs_load(name, &b->size);
+    b->data = xrs_load("DIGITX.XRS", name, &b->size);
 }
 
 static void play_song(const Blob *b) {
@@ -122,10 +122,10 @@ void audio_init(void) {
     music_volume(0);
     for (int i = 0; i < SFX_COUNT; i++) {
         snprintf(name, sizeof name, "FX_%s.SMP", sfx_names[i]);
-        sfx[i].data = xrs_load(name, &sfx[i].size);
+        sfx[i].data = xrs_load("DIGITX.XRS", name, &sfx[i].size);
         clean_sfx(i);
     }
-    song.data = xrs_load("MAIN.DAT", &song.size);
+    song.data = xrs_load("DIGITX.XRS", "MAIN.DAT", &song.size);
 }
 
 static void play_sfx(int n, int volume) {
@@ -141,6 +141,19 @@ static void play_sfx(int n, int volume) {
     voices[next_voice].volume = sfx_step * (volume + 1);
     next_voice = (next_voice + 1) % VOICES;
     plat_audio_unlock();
+}
+
+int audio_song(const char *name) {
+    static u8 *data;
+    u32 size = 0;
+    u8 *next = name ? xrs_load("DIGITX.XRS", name, &size) : NULL;
+    plat_audio_lock();
+    music_reset(RATE);
+    int ok = next && music_play(next, size);
+    plat_audio_unlock();
+    free(data);
+    data = next;
+    return ok;
 }
 
 static int level(int v) {               // settings go from 0 to 10

@@ -291,6 +291,7 @@ int music_play(const unsigned char *data, unsigned size)
 
 void music_reset(int rate) { OPL3_Reset(&chip, rate); playing = 0; songvolume = 0; }
 int music_playing(void) { return playing; }
+int music_looped(void) { return songlooped; }
 void music_sample(short out[2]) { OPL3_GenerateResampled(&chip, out); }
 
 void music_volume(int volume)

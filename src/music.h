@@ -8,5 +8,6 @@ int music_play(const unsigned char *data, unsigned size);
 void music_stop(int fade);              // 0 stops at once, else volume steps per tick
 void music_volume(int volume);          // 1..255, or 0 for full volume
 int music_playing(void);
+int music_looped(void);                 // the song has started over
 void music_tick(void);
 void music_sample(short out[2]);

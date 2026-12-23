@@ -13,11 +13,13 @@ typedef struct {
     int jump;              // 1 = Donkey Kong Country-style jump
     int skip_cutscenes;
     int autosave;
+    char game_dir[1024];   // the player's game files, empty = the folder next to the program
     int clean_audio;       // smooth out the hiss and clicks of the 8-bit sounds
     int key[A_COUNT][2];   // SDL scancodes, 0 = none
     int pad[A_COUNT][2];   // SDL gamepad buttons, 100 = left trigger, 101 = right trigger, -1 = none
 } Settings;
 extern Settings cfg;
+void settings_reset_controls(void);
 void settings_load(const char *dir);
 void settings_save(void);
 int settings_set(const char *line);      // "name=value"; 0 if there is no such setting

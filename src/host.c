@@ -81,7 +81,6 @@ static void release(u16 sel) {
 // ---- Control flow ----------------------------------------------------------
 
 void host_quit(int code) { quitting = 1; quit_code = code; }
-const char *host_data_dir(void) { return opt.data_dir; }
 int host_quitting(void) { return quitting; }
 
 void bad_code(int seg, int off) { fatal("Untranslated code reached at %d:%04x", seg, off); }
@@ -397,7 +396,7 @@ static void dos_open(int create) {
     } else if (find_file(opt.save_dir, name, path, sizeof path)) {
         files[h].f = fopen(path, (R.al & 3) ? "rb+" : "rb");
     } else {
-        files[h].g = data_open(opt.data_dir, name);
+        files[h].g = data_open(name);
         files[h].pos = 0;
     }
     if (!in_use(h)) { dos_error(2); return; }
@@ -472,7 +471,7 @@ static void int21(void) {
     case 0x4E: {                       // find first; the game only asks if a file exists
         char name[64], path[1024];
         dos_name(S_ds.base, R.dx, name, sizeof name);
-        if (!find_file(opt.save_dir, name, path, sizeof path) && !find_file(opt.data_dir, name, path, sizeof path)) dos_error(18);
+        if (!find_file(opt.save_dir, name, path, sizeof path) && !find_file(data_dir(), name, path, sizeof path)) dos_error(18);
         break;
     }
     case 0x4F: dos_error(18); break;

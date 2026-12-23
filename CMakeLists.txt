@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(digit-recomp C)
+if(WIN32)
+  enable_language(RC)
+endif()
 
 # The game's code is translated from your own copy of the original program.
 set(MAIN_EXE "${CMAKE_SOURCE_DIR}/game/MAIN.EXE" CACHE FILEPATH "MAIN.EXE from the original Dig It!")
@@ -48,7 +51,16 @@ if(NOT HEADLESS_ONLY)
       URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427)
     FetchContent_MakeAvailable(SDL3)
   endif()
-  add_executable(digit WIN32 src/platform_sdl.c)
+  set(FONTS ${CMAKE_SOURCE_DIR}/third_party/fonts)
+  add_custom_command(
+    OUTPUT ${GEN}/fonts.c
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed.py ${GEN}/fonts.c font_body=${FONTS}/Nunito.ttf font_title=${FONTS}/LilitaOne.ttf icon_png=${CMAKE_SOURCE_DIR}/res/icon.png
+    DEPENDS tools/embed.py res/icon.png ${FONTS}/Nunito.ttf ${FONTS}/LilitaOne.ttf ${GEN}/game.h)
+  add_executable(digit WIN32 src/platform_sdl.c src/launcher.c src/ui.c src/backdrop.c src/zip.c ${GEN}/fonts.c)
+  target_include_directories(digit PRIVATE third_party/stb)
+  if(WIN32)
+    target_sources(digit PRIVATE res/digit.rc)
+  endif()
   if(TARGET SDL3::SDL3-static)
     target_link_libraries(digit game SDL3::SDL3-static)
   else()

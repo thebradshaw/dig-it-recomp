@@ -90,7 +90,8 @@ void fatal(const char *fmt, ...) {
 
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s DATA_DIR SAVE_DIR [SOUND.raw] < script\n", argv[0]); return 2; }
-    Options o = {argv[1], argv[2], argc, argv};
+    Options o = {argv[2]};
+    data_set_dir(argv[1]);
     settings_load(o.save_dir);
     if (argc > 3) wav = fopen(argv[3], "wb");
     plat_init(&o);

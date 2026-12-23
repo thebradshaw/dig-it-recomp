@@ -26,6 +26,14 @@ The original draws a 320x200 picture about 23 times a second. Patches note down 
 
 In the window, the game runs in its own thread. The main thread handles input and draws at the display's rate.
 
+The menu and the world maps are recorded and drawn the same way (`scene_begin(MENU)` and `scene_begin(MAP)`). The menu's level is only 640 wide with two boards in it, so for the wide view `cave_column` in `src/scene.c` moves the boards apart and continues the cave between and beside them.
+
+Other pictures (logos, story, bonus games) are 4:3. `fill_sides` in `src/host.c` continues them outwards from their own edges. Fades are interpolated between the game's palette steps.
+
+## Launcher
+
+`src/launcher.c` runs in the program's window before the game does. `src/ui.c` draws its text and shapes, `src/backdrop.c` reads the maps and the logo from the player's files, and `src/zip.c` unpacks a ZIP with those files. After the game ends the program starts itself again, because the game's memory can't be reset.
+
 ## Host
 `src/host.c` stands in for DOS, the DPMI extender, the BIOS and the VGA card.
 

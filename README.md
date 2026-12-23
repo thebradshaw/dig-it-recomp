@@ -17,33 +17,24 @@ For Windows, from Linux with MinGW installed, add `-DCMAKE_TOOLCHAIN_FILE=cmake-
 
 ## Play
 
-Put `DIGIT0.XRS` to `DIGIT4.XRS` and `DIGITX.XRS` in a folder named `game` next to the program, or pass the folder:
+Start `digit`. The launcher asks for the original files the first time: choose a ZIP or a folder that holds `DIGIT0.XRS` to `DIGIT4.XRS` and `DIGITX.XRS`, or drag it onto the window. A folder named `game` next to the program is found by itself.
 
-    build/digit /path/to/game
+The launcher has every option, the keyboard and gamepad controls and the soundtrack. Quitting the game comes back to it.
 
-| Key | Gamepad | Action |
+| Option | Key while playing | |
 |---|---|---|
-| Arrows | D-pad or left stick | Move |
-| Ctrl | A | Jump |
-| Alt | X or right trigger | Shoot |
-| Space | B or Y | Dig |
-| Enter | Start | Choose |
-| Esc | Back | Back or quit |
-| F11 or Alt+Enter | | Full screen |
+| Widescreen | F5 | 16:9, or the original 4:3 |
+| Smooth motion | F6 | The original 23 FPS, 60, 120, or as fast as the display |
+| CRT screen | F7 | Curved glass, scan lines, glow |
+| Full screen | F11 or Alt+Enter | |
+| Country jump | F8 | Jumps at once instead of after a crouch. Let go early for a short hop, and jump just after leaving a ledge |
+| Autosave | F4 | After each finished level |
+| Skip cutscenes | F3 | The menu's Intro still plays them |
+| Cleaner sound | F2 | Less hiss, no clicks |
 
-These switch an option on or off while you play:
+Settings are kept in `settings.ini` in the save folder, which the launcher can open. Keys are SDL scancodes and buttons are SDL gamepad buttons (100 and 101 are the triggers).
 
-| Key | Option |
-|---|---|
-| F2 | Cleaner sound: less hiss, no clicks |
-| F3 | Skip cutscenes. The menu's Intro still plays it |
-| F4 | Autosave after each finished level |
-| F5 | Wide view (16:9) or the original 4:3 |
-| F6 | Motion: as smooth as the display, 60 FPS, or the original's 23 |
-| F7 | CRT look |
-| F8 | Donkey Kong Country-style jump: let go early for a short hop, and jump just after leaving a ledge |
-
-Options, keys and gamepad buttons are kept in `settings.ini` in the save folder. Keys are SDL scancodes and buttons are SDL gamepad buttons (100 and 101 are the triggers).
+`digit --play` skips the launcher. `digit GAME_FOLDER SAVE_FOLDER` uses other folders.
 
 ## Tests
 
@@ -51,5 +42,7 @@ Options, keys and gamepad buttons are kept in `settings.ini` in the save folder.
 
 ## Third-party code
 
+- `third_party/stb/stb_truetype.h` by Sean Barrett, public domain or MIT
+- `third_party/fonts`: Lilita One by Juan Montoreano and Nunito by the Nunito Project Authors, SIL Open Font License 1.1
 - `third_party/nuked`: Nuked OPL3 by Nuke.YKT, LGPL 2.1 or later
 - `src/music.c`: based on AdPlug's LOUDNESS player by Simon Peter, LGPL 2.1 or later

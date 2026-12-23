@@ -1,16 +1,18 @@
 // Window, keyboard, gamepad and sound through SDL3.
-#include "enhance.h"
-#include "host.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include "launcher.h"
 #include <stdarg.h>
 #include <stdlib.h>
+
+extern const unsigned char icon_png[];      // made by tools/embed.py
+extern const unsigned icon_png_size;
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
 static SDL_AudioStream *audio;
-static SDL_Gamepad *pad;
+SDL_Gamepad *pad;
 
 // ---- Keyboard: SDL scancodes to the set-1 codes a DOS keyboard sends ------
 
@@ -271,20 +273,31 @@ void plat_pump(void) {}
 void plat_video_lock(void) { SDL_LockMutex(video); }
 void plat_video_unlock(void) { SDL_UnlockMutex(video); }
 
+int gamepad_event(const SDL_Event *e) {
+    if (e->type == SDL_EVENT_GAMEPAD_ADDED) { if (!pad) pad = SDL_OpenGamepad(e->gdevice.which); return 1; }
+    if (e->type != SDL_EVENT_GAMEPAD_REMOVED) return 0;
+    if (pad && SDL_GetGamepadID(pad) == e->gdevice.which) {
+        SDL_CloseGamepad(pad);
+        int n = 0;                              // maybe there is another one
+        SDL_JoystickID *all = SDL_GetGamepads(&n);
+        pad = n ? SDL_OpenGamepad(all[0]) : NULL;
+        SDL_free(all);
+    }
+    return 1;
+}
+
+static int closed;              // the player closed the window
+
 static void events(void) {
     SDL_Event e;
-    while (SDL_PollEvent(&e)) switch (e.type) {
-        case SDL_EVENT_QUIT: host_quit(0); break;
+    while (SDL_PollEvent(&e)) if (!gamepad_event(&e)) switch (e.type) {
+        case SDL_EVENT_QUIT: closed = 1; host_quit(0); break;
         case SDL_EVENT_KEY_DOWN:
             if (e.key.repeat) break;
             hot_key(&e.key);
             other_key(e.key.scancode, 1);
             break;
         case SDL_EVENT_KEY_UP: other_key(e.key.scancode, 0); break;
-        case SDL_EVENT_GAMEPAD_ADDED: if (!pad) pad = SDL_OpenGamepad(e.gdevice.which); break;
-        case SDL_EVENT_GAMEPAD_REMOVED:
-            if (pad && SDL_GetGamepadID(pad) == e.gdevice.which) { SDL_CloseGamepad(pad); pad = NULL; }
-            break;
         case SDL_EVENT_RENDER_TARGETS_RESET: case SDL_EVENT_RENDER_DEVICE_RESET:
             if (sharp) SDL_DestroyTexture(sharp);
             if (glow) SDL_DestroyTexture(glow);
@@ -312,25 +325,26 @@ void plat_init(const Options *o) {
     (void)o;
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("Could not start the display: %s", SDL_GetError());
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-    SDL_WindowFlags f = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
-    if (!SDL_CreateWindowAndRenderer("Dig It!", cfg.wide ? 1280 : 960, 720, f, &window, &renderer))
+    SDL_WindowFlags f = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (!SDL_CreateWindowAndRenderer("Dig It!", 1280, 720, f, &window, &renderer))
         fatal("Could not open a window: %s", SDL_GetError());
+    SDL_Surface *icon = SDL_LoadPNG_IO(SDL_IOFromConstMem(icon_png, icon_png_size), true);
+    if (icon) SDL_SetWindowIcon(window, icon);
+    SDL_DestroySurface(icon);
     SDL_SetRenderVSync(renderer, 1);
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, WIDE_W, VIEW_H);
     video = SDL_CreateMutex();
     if (!texture || !video) fatal("Could not create the picture: %s", SDL_GetError());
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
-    SDL_HideCursor();
 }
 
-static void start_audio(void) {                 // the game still runs without a sound device
+static void start_audio(void) {                 // the program still runs without a sound device
     SDL_AudioSpec spec = {SDL_AUDIO_S16, 2, 48000};
     if (SDL_InitSubSystem(SDL_INIT_AUDIO)) audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, feed, NULL);
-    if (audio) SDL_ResumeAudioStreamDevice(audio);
-    else SDL_Log("No sound: %s", SDL_GetError());
+    if (!audio) SDL_Log("No sound: %s", SDL_GetError());
 }
 
-void plat_ready(void) { start_audio(); }
+void plat_ready(void) { if (audio) SDL_ResumeAudioStreamDevice(audio); }
 
 void plat_shutdown(void) {
     if (audio) SDL_DestroyAudioStream(audio);
@@ -357,27 +371,51 @@ static int SDLCALL run_game(void *options) {
     return 0;
 }
 
-static int has_game(const char *dir) {
-    char p[1024];
-    return find_file(dir, "DIGIT0.XRS", p, sizeof p);
+// Looks for the game's files where the player said they are, in "game" next to
+// this program, and in the current folder.
+static void find_game(void) {
+    char next_to[1024];
+    const char *base = SDL_GetBasePath();
+    SDL_snprintf(next_to, sizeof next_to, "%sgame", base ? base : "");
+    data_set_dir(cfg.game_dir[0] && has_game(cfg.game_dir) ? cfg.game_dir : has_game(".") ? "." : next_to);
+}
+
+// The game's memory is used up after one round, so the launcher comes back as a new process.
+static void start_again(int argc, char **argv) {
+    char me[1100];
+    const char *base = SDL_GetBasePath(), *name = argv[0], *args[8] = {me};
+    for (const char *p = argv[0]; *p; p++) if (*p == '/' || *p == '\\') name = p + 1;
+    SDL_snprintf(me, sizeof me, "%s%s", base ? base : "", name);
+    for (int i = 1; i < argc && i < 7; i++) args[i] = argv[i];
+    SDL_Process *p = SDL_CreateProcess(args, false);
+    if (p) SDL_DestroyProcess(p);
 }
 
 int main(int argc, char **argv) {
-    static char local[1024];
-    const char *base = SDL_GetBasePath();
-    const char *data = argc > 1 ? argv[1] : ".";
-    if (argc < 2 && !has_game(data)) {
-        SDL_snprintf(local, sizeof local, "%sgame", base ? base : "");
-        data = local;
+    const char *paths[2] = {NULL, NULL};        // [--play] [game files] [save folder]
+    int count = 0, at_once = 0;
+    for (int i = 1; i < argc; i++) {
+        if (!SDL_strcmp(argv[i], "--play")) at_once = 1;
+        else if (count < 2) paths[count++] = argv[i];
     }
-    if (!has_game(data))
-        fatal("The original Dig It! files were not found.\n\nPut DIGIT0.XRS to DIGIT4.XRS and DIGITX.XRS in a folder named "
-              "\"game\" next to this program, or give the folder's path when you start it.");
-    char *save = argc > 2 ? SDL_strdup(argv[2]) : SDL_GetPrefPath(NULL, "DigItRecomp");
+    char *save = paths[1] ? SDL_strdup(paths[1]) : SDL_GetPrefPath(NULL, "DigItRecomp");
     if (!save) fatal("Could not create a folder for saved games: %s", SDL_GetError());
-    Options o = {data, save, argc, argv};
+    SDL_CreateDirectory(save);
     settings_load(save);
+    if (paths[0]) data_set_dir(paths[0]);
+    else find_game();
+    Options o = {save};
     plat_init(&o);
+    start_audio();
+    if (!at_once || !has_game(data_dir())) {
+        audio_song(NULL);
+        plat_ready();
+        if (!launcher_run(window, renderer, save)) { plat_shutdown(); return 0; }
+        if (audio) SDL_PauseAudioStreamDevice(audio);       // until the game has set up its sound
+        at_once = 0;
+    }
+    SDL_HideCursor();
+    SDL_SetWindowFullscreen(window, cfg.fullscreen);
     SDL_PropertiesID t = SDL_CreateProperties();
     SDL_SetPointerProperty(t, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void *)run_game);
     SDL_SetPointerProperty(t, SDL_PROP_THREAD_CREATE_USERDATA_POINTER, &o);
@@ -395,5 +433,6 @@ int main(int argc, char **argv) {
     }
     SDL_WaitThread(game, NULL);
     plat_shutdown();
+    if (!closed && !at_once) start_again(argc, argv);
     return 0;
 }
