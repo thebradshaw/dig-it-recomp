@@ -20,7 +20,7 @@ The original draws a 320x200 picture about 23 times a second. Patches note down 
 
 - `scene_begin` and `scene_end` enclose one frame. The game waits after drawing, so the newest frame is on the screen before the original would show it, and smooth motion adds no delay.
 - Moving things are matched with the previous frame by the place in the code that drew them.
-- Menus, maps and cutscenes are not gameplay. They are shown as the original drew them.
+- Logos, story scenes and bonus games are shown as the original drew them.
 - Worlds 1 and 3 use the VGA card's planes ([7A54] = 1). Worlds 2 and 4 use plain memory ([7A54] = 0), sway each line, and have darker shadows. **Test both kinds.** The map before a level chooses the kind, so set the world ([129E]) before the map opens.
 - `digit-headless` can compare this picture with the original's, pixel by pixel (`compare`). Known differences: the original cuts sprites one line early at the bottom, leaves a few pixels at the left edge when a line sways, and halves a shadow in worlds 2 and 4 when it touches an edge.
 
