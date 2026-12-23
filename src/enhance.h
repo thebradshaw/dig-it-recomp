@@ -39,5 +39,13 @@ void scene_platform(void);
 void scene_pixel(void);
 void scene_dust(void);
 void scene_glyph(void);
+// play.c
+int jump_released(void);
+void jump_off_ledge(void);
+int jump_late(void);
+int autosave_now(void);
+int game_started(void);
+void setup_picture(void);
+
 int scene_ready(void);                              // 1 = a gameplay frame is showing, 2 = and the game has not yet flipped to it
 void scene_draw(u8 *out, int width, double now);    // width x 200 colour numbers

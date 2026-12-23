@@ -20,6 +20,8 @@ PATCHES = {
     # Setup menu: the launcher sets the controller, so leave item 5 out.
     (1, 0x188D): 'if(r16(S_ss.base,(u16)(R.bp-2))==5)goto L189e;',
     (1, 0x192A): 'goto L193c;',
+    (1, 0x0709): 'setup_picture();',
+    (1, 0x0882): 'if(R.ax==6)goto L0868;',
     (1, 0x19B6): 'if(r16(S_ss.base,(u16)(R.bp-4))==5)w16(S_ss.base,(u16)(R.bp-4),r16(S_ss.base,(u16)(R.bp-6))==6?4:6);',
 
     # Note down everything a gameplay frame draws, for scene.c.
@@ -43,6 +45,18 @@ PATCHES = {
     (4, 0x24DB): 'scene_pixel();',
     (3, 0x2144): 'scene_dust();',
     (4, 0x0DC4): 'scene_glyph();',
+    # Donkey Kong Country-style jump: let go early for a short hop, and jump
+    # just after running off a ledge. Held down, it is the original's jump.
+    (3, 0x6AB3): 'if(jump_released())goto L6ad7;',
+    (3, 0x6FBB): 'jump_off_ledge();',
+    (3, 0x6AFB): 'if(jump_late()){push16(0x6c17);f_3_68c8();goto L6c17;}',
+    # Cutscenes: the text and picture screens, and the company logo at the start.
+    (2, 0x161C): 'if(cfg.skip_cutscenes){R_ip=pop16();R_cs=pop16();R.sp+=14;return;}',
+    (3, 0xDFA1): 'if(cfg.skip_cutscenes&&r16(S_ss.base,R.sp)==0x2819){R_ip=pop16();R_cs=pop16();R.sp+=8;return;}',
+    # Back to the map after a finished level.
+    (2, 0x00AA): 'if(!R.ax&&game_started())R.ax=1;',
+    (3, 0xDDBE): 'if(autosave_now())f_2_00ce();',
+
     # Collectables outside the original view are skipped; widen that to what 16:9 can show.
     (3, 0x17E0): _WIDE + '{w16(S_ss.base,(u16)(R.bp-2),r16(S_ss.base,(u16)(R.bp-2))-107);w16(S_ss.base,(u16)(R.bp-6),R.ax+107);}',
 }

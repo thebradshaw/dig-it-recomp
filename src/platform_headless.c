@@ -1,8 +1,9 @@
 // Runs the game with no window, on a simulated clock. Used by the tests.
 // Script lines on standard input: "<seconds> down|up <scancode>",
 // "<seconds> shot <file.ppm>", "<seconds> poke <offset>=<value>" (a word in the
-// game's data segment), "<seconds> set <setting>=<value>", "<seconds> compare"
-// (native gameplay picture against the original's) and "<seconds> quit".
+// game's data segment), "<seconds> peek <offset>",
+// "<seconds> set <setting>=<value>", "<seconds> compare"
+// (the native gameplay picture against the original's) and "<seconds> quit".
 #include "enhance.h"
 #include "host.h"
 #include <stdarg.h>
@@ -63,6 +64,7 @@ void plat_pump(void) {
         if (!strcmp(verb, "quit")) { host_quit(0); next_at = 1e18; return; }
         if (!strcmp(verb, "shot")) shot(arg);
         else if (!strcmp(verb, "compare")) compare();
+        else if (!strcmp(verb, "peek")) fprintf(stderr, "%.3f peek %s %d\n", now, arg, (s16)r16(sel_base[game_entry[4] >> 3], strtol(arg, NULL, 0)));
         else if (!strcmp(verb, "set")) settings_set(arg);
         else if (!strcmp(verb, "poke")) {
             char *v;
