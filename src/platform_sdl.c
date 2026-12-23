@@ -1,4 +1,5 @@
 // Window, keyboard, gamepad and sound through SDL3.
+#include "enhance.h"
 #include "host.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -47,91 +48,248 @@ static u8 key_code(SDL_Scancode s, int *ext) {
     return *ext ? ext_keys[s] : main_keys[s];
 }
 
-// ---- Gamepad: buttons press the keys the original game uses ---------------
+// ---- Actions: keys and buttons the player can choose ------------------------
 
-enum { P_LEFT, P_RIGHT, P_UP, P_DOWN, P_JUMP, P_FIRE, P_USE, P_START, P_BACK, P_COUNT };
-static const struct { u8 code, ext; } pad_keys[P_COUNT] = {
-    {0x4B, 1}, {0x4D, 1}, {0x48, 1}, {0x50, 1}, {0x1D, 0}, {0x38, 0}, {0x39, 0}, {0x1C, 0}, {0x01, 0},   // Ctrl, Alt, Space, Enter, Esc
+// Each action presses the key the original game uses for it.
+static const struct { u8 code, ext; } action_keys[A_COUNT] = {
+    {0x4B, 1}, {0x4D, 1}, {0x48, 1}, {0x50, 1}, {0x1D, 0}, {0x38, 0}, {0x39, 0}, {0x1C, 0}, {0x01, 0}, {0x44, 0},
 };
-static u8 pad_down[P_COUNT];
+static u8 action_down[A_COUNT];
 
-static void read_pad(void) {
-    u8 now[P_COUNT] = {0};
+static int pad_pressed(int b) {
+    if (!pad || b < 0) return 0;
+    if (b == 100) return SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER) > 12000;
+    if (b == 101) return SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000;
+    return b < SDL_GAMEPAD_BUTTON_COUNT && SDL_GetGamepadButton(pad, b);
+}
+
+static void read_actions(void) {
+    const bool *keys = SDL_GetKeyboardState(NULL);
+    int x = 0, y = 0, alt_enter = keys[SDL_SCANCODE_RETURN] && (SDL_GetModState() & SDL_KMOD_ALT);
     if (pad) {
-#define B(b) SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_##b)
-        int x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX), y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
-        now[P_LEFT] = B(DPAD_LEFT) || x < -12000;
-        now[P_RIGHT] = B(DPAD_RIGHT) || x > 12000;
-        now[P_UP] = B(DPAD_UP) || y < -16000;
-        now[P_DOWN] = B(DPAD_DOWN) || y > 16000;
-        now[P_JUMP] = B(SOUTH);
-        now[P_USE] = B(NORTH) || B(EAST);
-        now[P_FIRE] = B(WEST) || SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) > 12000;
-        now[P_START] = B(START);
-        now[P_BACK] = B(BACK);
-#undef B
+        x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX);
+        y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY);
     }
-    for (int i = 0; i < P_COUNT; i++)
-        if (now[i] != pad_down[i]) host_key(pad_keys[i].code, pad_keys[i].ext, pad_down[i] = now[i]);
+    for (int i = 0; i < A_COUNT; i++) {
+        int on = pad_pressed(cfg.pad[i][0]) || pad_pressed(cfg.pad[i][1]);
+        for (int k = 0; k < 2; k++) {
+            int c = cfg.key[i][k];
+            on |= c > 0 && c < SDL_SCANCODE_COUNT && keys[c];
+        }
+        on |= i == A_LEFT && x < -12000;
+        on |= i == A_RIGHT && x > 12000;
+        on |= i == A_UP && y < -16000;
+        on |= i == A_DOWN && y > 16000;
+        if (i == A_START && alt_enter) on = 0;
+        if (on != action_down[i]) host_key(action_keys[i].code, action_keys[i].ext, action_down[i] = on);
+    }
+}
+
+static int is_bound(SDL_Scancode s) {
+    for (int i = 0; i < A_COUNT; i++) if (cfg.key[i][0] == (int)s || cfg.key[i][1] == (int)s) return 1;
+    return 0;
+}
+
+// Keys without an action still reach the game, for its cheats. The original's
+// action keys don't, or a player who moved "jump" elsewhere would have two.
+static void other_key(SDL_Scancode s, int down) {
+    int ext;
+    u8 c = key_code(s, &ext);
+    if (!c || is_bound(s) || c == 0x1D || c == 0x38 || c == 0x39) return;
+    host_key(c, ext, down);
+}
+
+// ---- Short messages over the picture ---------------------------------------
+
+static char note[64];
+static double note_until;
+
+static void toggle(const char *name, int *setting) {
+    *setting = !*setting;
+    SDL_snprintf(note, sizeof note, "%s: %s", name, *setting ? "on" : "off");
+    note_until = plat_time() + 2;
+    settings_save();
+}
+
+static void full_screen(int on) {
+    cfg.fullscreen = on;
+    SDL_SetWindowFullscreen(window, on);
+    settings_save();
+}
+
+static void hot_key(SDL_KeyboardEvent *k) {
+    if (k->scancode == SDL_SCANCODE_F11 || (k->scancode == SDL_SCANCODE_RETURN && (k->mod & SDL_KMOD_ALT))) full_screen(!cfg.fullscreen);
+    if (is_bound(k->scancode)) return;
+    if (k->scancode == SDL_SCANCODE_F5) toggle("Wide view", &cfg.wide);
+    if (k->scancode == SDL_SCANCODE_F6) {
+        cfg.fps = cfg.fps == 0 ? 60 : cfg.fps == 60 ? 23 : 0;
+        SDL_snprintf(note, sizeof note, "Motion: %s", cfg.fps == 0 ? "as smooth as the display" : cfg.fps == 60 ? "60 FPS" : "original");
+        note_until = plat_time() + 2;
+        settings_save();
+    }
+    if (k->scancode == SDL_SCANCODE_F7) toggle("CRT look", &cfg.crt);
+    if (k->scancode == SDL_SCANCODE_F8) toggle("Country-style jump", &cfg.jump);
+}
+
+// ---- Picture ----------------------------------------------------------------
+
+static SDL_Texture *sharp, *glow, *mask;      // for the CRT look
+static int mask_w, mask_h;
+
+static SDL_Texture *target(int w, int h) {
+    SDL_Texture *t = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_TARGET, w, h);
+    if (t) SDL_SetTextureScaleMode(t, SDL_SCALEMODE_LINEAR);
+    return t;
+}
+
+// The glass bulges a little: screen position (-1 to 1) to picture position.
+static void bulge(float x, float y, float *u, float *v) {
+    *u = x * (1 + 0.022f * y * y);
+    *v = y * (1 + 0.032f * x * x);
+}
+
+// Everything on the glass that never changes: scan lines, the coloured stripes
+// of the shadow mask, darker corners. It is multiplied with the picture.
+static int make_mask(int w, int h) {
+    if (mask && mask_w == w && mask_h == h) return 1;
+    if (mask) SDL_DestroyTexture(mask);
+    mask = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STATIC, w, h);
+    u32 *px = SDL_malloc((size_t)w * h * 4);
+    if (!mask || !px) { SDL_free(px); return 0; }
+    float lines = h / (float)VIEW_H, depth = lines < 2 ? 0 : lines < 3 ? 0.30f : 0.50f;
+    int stripe = h >= 1800 ? 2 : 1;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            float u, v;
+            bulge((x + 0.5f) / w * 2 - 1, (y + 0.5f) / h * 2 - 1, &u, &v);
+            float line = (v + 1) / 2 * VIEW_H, wave = SDL_cosf((line - SDL_floorf(line) - 0.5f) * 2 * SDL_PI_F);
+            float light = 1 - depth * (0.5f - 0.5f * wave);
+            light *= 1 - 0.16f * (u * u * u * u + v * v * v * v);
+            float ex = (1 - SDL_fabsf(u)) * w / 2, ey = (1 - SDL_fabsf(v)) * h / 2, r = h * 0.025f;
+            float edge = ex < ey ? ex : ey;
+            if (ex < r && ey < r) edge = r - SDL_sqrtf((r - ex) * (r - ex) + (r - ey) * (r - ey));
+            light *= SDL_clamp(edge / (h / 400.f + 1), 0, 1);
+            int c = x / stripe % 3;
+            u32 out = 0;
+            for (int i = 0; i < 3; i++) out = out << 8 | (u32)(255 * light * (h < 500 || i == c ? 1 : 0.82f));
+            px[y * w + x] = out;
+        }
+    SDL_UpdateTexture(mask, NULL, px, w * 4);
+    SDL_free(px);
+    SDL_SetTextureBlendMode(mask, SDL_BLENDMODE_MOD);
+    mask_w = w;
+    mask_h = h;
+    return 1;
+}
+
+static void curved(SDL_Texture *t, const SDL_FRect *dst, const SDL_FRect *part, float strength) {
+    enum { N = 24 };
+    static SDL_Vertex vx[(N + 1) * (N + 1)];
+    static int index[N * N * 6];
+    float tw, th;
+    SDL_GetTextureSize(t, &tw, &th);
+    int n = 0;
+    for (int j = 0; j <= N; j++)
+        for (int i = 0; i <= N; i++) {
+            float u, v;
+            bulge(i * 2.f / N - 1, j * 2.f / N - 1, &u, &v);
+            SDL_Vertex *p = &vx[j * (N + 1) + i];
+            p->position = (SDL_FPoint){dst->x + dst->w * i / N, dst->y + dst->h * j / N};
+            p->tex_coord = (SDL_FPoint){(part->x + part->w * SDL_clamp((u + 1) / 2, 0, 1)) / tw, (part->y + part->h * SDL_clamp((v + 1) / 2, 0, 1)) / th};
+            p->color = (SDL_FColor){strength, strength, strength, 1};
+            if (i == N || j == N) continue;
+            int a = j * (N + 1) + i, quad[6] = {a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1};
+            for (int k = 0; k < 6; k++) index[n++] = quad[k];
+        }
+    SDL_RenderGeometry(renderer, t, vx, (N + 1) * (N + 1), index, n);
+}
+
+static int draw_crt(int w, const SDL_FRect *dst) {
+    if (!sharp) sharp = target(WIDE_W * 4, VIEW_H * 4);
+    if (!glow) glow = target(WIDE_W / 4 + 1, VIEW_H / 4);
+    if (!sharp || !glow || !make_mask((int)dst->w, (int)dst->h)) return 0;
+    SDL_FRect src = {0, 0, w, VIEW_H}, big = {0, 0, w * 4, VIEW_H * 4}, small = {0, 0, w / 4.f, VIEW_H / 4};
+    SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    SDL_SetRenderTarget(renderer, sharp);
+    SDL_RenderTexture(renderer, texture, &src, &big);
+    SDL_SetRenderTarget(renderer, glow);
+    SDL_SetTextureBlendMode(sharp, SDL_BLENDMODE_NONE);
+    SDL_RenderTexture(renderer, sharp, &big, &small);
+    SDL_SetRenderTarget(renderer, NULL);
+    curved(sharp, dst, &big, 1);
+    SDL_SetTextureBlendMode(sharp, SDL_BLENDMODE_ADD);      // make up for the light the mask takes
+    curved(sharp, dst, &big, 0.45f);
+    SDL_RenderTexture(renderer, mask, NULL, dst);
+    SDL_SetTextureBlendMode(glow, SDL_BLENDMODE_ADD);
+    curved(glow, dst, &small, 0.16f);
+    return 1;
+}
+
+static void draw(void) {
+    static u32 frame[WIDE_W * VIEW_H];
+    int w = host_picture(frame), ow, oh;
+    SDL_Rect area = {0, 0, w, VIEW_H};
+    SDL_UpdateTexture(texture, &area, frame, w * 4);
+    SDL_GetRenderOutputSize(renderer, &ow, &oh);
+    // The original's 320x200 picture filled a 4:3 screen, so a pixel is 1.2 times as high as it is wide.
+    float ratio = w / (VIEW_H * 1.2f), dw = ow, dh = ow / ratio;
+    if (dh > oh) { dh = oh; dw = oh * ratio; }
+    SDL_FRect src = {0, 0, w, VIEW_H}, dst = {SDL_floorf((ow - dw) / 2), SDL_floorf((oh - dh) / 2), SDL_floorf(dw), SDL_floorf(dh)};
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    if (!cfg.crt || !draw_crt(w, &dst)) {
+        if (!SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART)) SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+        SDL_RenderTexture(renderer, texture, &src, &dst);
+    }
+    if (plat_time() < note_until) {
+        float k = SDL_max(1, oh / 360);
+        SDL_SetRenderScale(renderer, k, k);
+        SDL_FRect box = {ow / k / 2 - SDL_strlen(note) * 4 - 8, oh / k - 34, SDL_strlen(note) * 8 + 16, 20};
+        SDL_RenderFillRect(renderer, &box);
+        SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+        SDL_RenderDebugText(renderer, box.x + 8, box.y + 6, note);
+        SDL_SetRenderScale(renderer, 1, 1);
+    }
+    SDL_RenderPresent(renderer);
 }
 
 // ---- Platform interface ----------------------------------------------------
 
-double plat_time(void) { return SDL_GetTicksNS() / 1e9; }
+// The game runs in its own thread. This one, which owns the window, shows the
+// newest picture at the display's own pace.
+static SDL_Mutex *video;
 
+double plat_time(void) { return SDL_GetTicksNS() / 1e9; }
 void plat_wait(double until) {
     double t = until - plat_time();
     if (t > 0) SDL_DelayPrecise((Uint64)(t * 1e9));
 }
+void plat_pump(void) {}
+void plat_video_lock(void) { SDL_LockMutex(video); }
+void plat_video_unlock(void) { SDL_UnlockMutex(video); }
 
-void plat_pump(void) {
-    static double last = -1;
-    if (plat_time() - last < 0.001) return;
-    last = plat_time();
+static void events(void) {
     SDL_Event e;
     while (SDL_PollEvent(&e)) switch (e.type) {
         case SDL_EVENT_QUIT: host_quit(0); break;
         case SDL_EVENT_KEY_DOWN:
-        case SDL_EVENT_KEY_UP: {
-            int full = e.key.scancode == SDL_SCANCODE_F11 ||
-                       (e.key.scancode == SDL_SCANCODE_RETURN && (e.key.mod & SDL_KMOD_ALT));
-            if (full && e.key.down) {
-                if (!e.key.repeat) SDL_SetWindowFullscreen(window, !(SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN));
-                break;
-            }
-            int ext;
-            u8 c = key_code(e.key.scancode, &ext);
-            if (c) host_key(c, ext, e.key.down);
+            if (e.key.repeat) break;
+            hot_key(&e.key);
+            other_key(e.key.scancode, 1);
             break;
-        }
-        case SDL_EVENT_WINDOW_EXPOSED: plat_present(); break;
+        case SDL_EVENT_KEY_UP: other_key(e.key.scancode, 0); break;
         case SDL_EVENT_GAMEPAD_ADDED: if (!pad) pad = SDL_OpenGamepad(e.gdevice.which); break;
         case SDL_EVENT_GAMEPAD_REMOVED:
             if (pad && SDL_GetGamepadID(pad) == e.gdevice.which) { SDL_CloseGamepad(pad); pad = NULL; }
             break;
+        case SDL_EVENT_RENDER_TARGETS_RESET: case SDL_EVENT_RENDER_DEVICE_RESET:
+            if (sharp) SDL_DestroyTexture(sharp);
+            if (glow) SDL_DestroyTexture(glow);
+            if (mask) SDL_DestroyTexture(mask);
+            sharp = glow = mask = NULL;
+            break;
     }
-    read_pad();
-}
-
-void plat_present(void) {
-    void *px;
-    int pitch;
-    if (!SDL_LockTexture(texture, NULL, &px, &pitch)) return;
-    static u32 frame[64000];
-    vga_render(frame);
-    for (int y = 0; y < 200; y++) memcpy((u8 *)px + y * pitch, frame + y * 320, 320 * 4);
-    SDL_UnlockTexture(texture);
-
-    // A DOS game's 320x200 picture filled a 4:3 screen.
-    int w, h;
-    SDL_GetRenderOutputSize(renderer, &w, &h);
-    float dw = w, dh = w * 3 / 4.f;
-    if (dh > h) { dh = h; dw = h * 4 / 3.f; }
-    SDL_FRect dst = {(w - dw) / 2, (h - dh) / 2, dw, dh};
-    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-    SDL_RenderClear(renderer);
-    SDL_RenderTexture(renderer, texture, NULL, &dst);
-    SDL_RenderPresent(renderer);
+    read_actions();
 }
 
 void plat_audio_lock(void) { if (audio) SDL_LockAudioStream(audio); }
@@ -149,14 +307,16 @@ static void SDLCALL feed(void *user, SDL_AudioStream *s, int need, int total) {
 
 void plat_init(const Options *o) {
     (void)o;
-    SDL_SetHint(SDL_HINT_RENDER_VSYNC, "0");
     if (!SDL_Init(SDL_INIT_VIDEO)) fatal("Could not start the display: %s", SDL_GetError());
     SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-    if (!SDL_CreateWindowAndRenderer("Dig It!", 960, 720, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &window, &renderer))
+    SDL_WindowFlags f = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (cfg.fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
+    if (!SDL_CreateWindowAndRenderer("Dig It!", cfg.wide ? 1280 : 960, 720, f, &window, &renderer))
         fatal("Could not open a window: %s", SDL_GetError());
-    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, 320, 200);
-    if (!texture) fatal("Could not create the picture: %s", SDL_GetError());
-    if (!SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_PIXELART)) SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    SDL_SetRenderVSync(renderer, 1);
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, WIDE_W, VIEW_H);
+    video = SDL_CreateMutex();
+    if (!texture || !video) fatal("Could not create the picture: %s", SDL_GetError());
+    SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
     SDL_HideCursor();
 }
 
@@ -186,6 +346,14 @@ void fatal(const char *fmt, ...) {
     exit(1);
 }
 
+static SDL_AtomicInt game_over;
+
+static int SDLCALL run_game(void *options) {
+    host_run(options);
+    SDL_SetAtomicInt(&game_over, 1);
+    return 0;
+}
+
 static int has_game(const char *dir) {
     char p[1024];
     return find_file(dir, "DIGIT0.XRS", p, sizeof p);
@@ -205,8 +373,24 @@ int main(int argc, char **argv) {
     char *save = argc > 2 ? SDL_strdup(argv[2]) : SDL_GetPrefPath(NULL, "DigItRecomp");
     if (!save) fatal("Could not create a folder for saved games: %s", SDL_GetError());
     Options o = {data, save, argc, argv};
+    settings_load(save);
     plat_init(&o);
-    host_run(&o);
+    SDL_PropertiesID t = SDL_CreateProperties();
+    SDL_SetPointerProperty(t, SDL_PROP_THREAD_CREATE_ENTRY_FUNCTION_POINTER, (void *)run_game);
+    SDL_SetPointerProperty(t, SDL_PROP_THREAD_CREATE_USERDATA_POINTER, &o);
+    SDL_SetStringProperty(t, SDL_PROP_THREAD_CREATE_NAME_STRING, "game");
+    SDL_SetNumberProperty(t, SDL_PROP_THREAD_CREATE_STACKSIZE_NUMBER, 16 << 20);
+    SDL_Thread *game = SDL_CreateThreadWithProperties(t);
+    if (!game) fatal("Could not start the game: %s", SDL_GetError());
+    for (double next = 0; !SDL_GetAtomicInt(&game_over);) {
+        events();
+        draw();
+        // Without vertical sync, or with a frame rate limit, keep the pace here.
+        double step = 1.0 / (cfg.fps >= 30 ? cfg.fps : 500);
+        next = SDL_max(next + step, plat_time() - step);
+        plat_wait(next);
+    }
+    SDL_WaitThread(game, NULL);
     plat_shutdown();
     return 0;
 }

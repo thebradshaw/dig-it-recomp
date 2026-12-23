@@ -14,7 +14,7 @@ import capstone
 from capstone import x86 as X
 
 from ne import Exe, SEL, IMPORT_SEL
-from config import EXTRA_ENTRIES, HOOKS, JUMP_TABLES
+from config import EXTRA_ENTRIES, HOOKS, JUMP_TABLES, PATCHES
 
 JCC = {
     'je': '!zr', 'jne': 'zr', 'jb': 'cf', 'jae': '!cf', 'jbe': '(cf||!zr)', 'ja': '(!cf&&zr)',
@@ -39,6 +39,7 @@ class Translator:
         self.cache = {}
         self.entries = {(exe.cs, exe.ip)} | set(EXTRA_ENTRIES)
         self.funcs = {}
+        self.patched = set()
 
     def decode(self, seg, off):
         key = (seg, off)
@@ -144,6 +145,9 @@ class Translator:
         for k, off in enumerate(order):
             i = code[off]
             out.append('L%04x:;' % off)
+            if (seg, off) in PATCHES:
+                self.patched.add((seg, off))
+                out.append(PATCHES[(seg, off)])
             if i is None:
                 out.append('bad_code(%d,0x%x);return;' % (seg, off))
                 continue
@@ -284,7 +288,7 @@ def main():
     t.run()
     fns = sorted(t.funcs)
     with open(os.path.join(out, 'game.h'), 'w') as f:
-        f.write('#include "x86.h"\n')
+        f.write('#include "x86.h"\n#include "enhance.h"\n')
         for fn in fns:
             f.write('void f_%d_%04x(void);\n' % fn)
         for fn in sorted(HOOKS):
@@ -302,6 +306,8 @@ def main():
     for k, c in enumerate(chunks):
         with open(os.path.join(out, 'game%d.c' % k), 'w') as f:
             f.write('#include "game.h"\n' + '\n'.join(t.emit(fn) for fn in c) + '\n')
+    if t.patched != set(PATCHES):
+        sys.exit('patches never reached: %s' % sorted(set(PATCHES) - t.patched))
     with open(os.path.join(out, 'table.c'), 'w') as f:
         f.write('#include "game.h"\nconst GameFunc game_funcs[]={\n')
         for fn in fns:

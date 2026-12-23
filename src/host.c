@@ -1,5 +1,6 @@
 // Stands in for DOS, the DPMI extender, the BIOS and the VGA card.
 #include "host.h"
+#include "enhance.h"
 #include <ctype.h>
 #include <setjmp.h>
 #include <stdio.h>
@@ -24,7 +25,8 @@ static u32 sel_size[8192];
 
 static Options opt;
 static jmp_buf quit_jmp;
-static int quit_code, quitting;
+static int quit_code;
+static volatile int quitting;
 
 #define FUEL 200000
 
@@ -136,32 +138,79 @@ void vga_write(u16 a, u8 v) {
         if (seq[2] >> p & 1) planes[p][a] = latched ? latch[p] : (v & gc[8]) | (latch[p] & ~gc[8]);
 }
 
-void vga_render(u32 *out) {
-    u32 pal[256];
-    for (int i = 0; i < 256; i++) {
-        u32 r = dac[i * 3], g = dac[i * 3 + 1], b = dac[i * 3 + 2];
-        pal[i] = 0xFF000000u | (r << 2 | r >> 4) << 16 | (g << 2 | g >> 4) << 8 | (b << 2 | b >> 4);
-    }
+// What the window shows: colour numbers and palette, copied when the game waits.
+static u8 shown[NORMAL_W * VIEW_H], shown_dac[768];
+
+static void present(void) {
+    if (!dirty) return;
+    dirty = 0;
+    plat_video_lock();
     int chained = seq[4] & 8;
     u16 start = crtc[0x0C] << 8 | crtc[0x0D];
-    for (int y = 0; y < 200; y++) {
+    u8 *q = shown;
+    for (int y = 0; y < VIEW_H; y++) {
         u16 row = chained ? 0 : start + y * crtc[0x13] * 2;
-        for (int x = 0; x < 320; x++)
-            *out++ = pal[chained ? planes[x & 3][(y * 320 + x) & 0xFFFC] : planes[x & 3][(u16)(row + x / 4)]];
+        for (int x = 0; x < NORMAL_W; x++)
+            *q++ = chained ? planes[x & 3][(y * 320 + x) & 0xFFFC] : planes[x & 3][(u16)(row + x / 4)];
     }
+    memcpy(shown_dac, dac, sizeof dac);
+    plat_video_unlock();
+}
+
+int host_picture(u32 *out) {
+    static u8 px[WIDE_W * VIEW_H];
+    u32 pal[256];
+    plat_video_lock();
+    int w = NORMAL_W;
+    const u8 *p = shown;
+    if (scene_ready()) {
+        w = cfg.wide ? WIDE_W : NORMAL_W;
+        scene_draw(px, w, plat_time());
+        p = px;
+    }
+    for (int i = 0; i < 256; i++) {
+        u32 r = shown_dac[i * 3], g = shown_dac[i * 3 + 1], b = shown_dac[i * 3 + 2];
+        pal[i] = 0xFF000000u | (r << 2 | r >> 4) << 16 | (g << 2 | g >> 4) << 8 | (b << 2 | b >> 4);
+    }
+    for (int i = 0; i < w * VIEW_H; i++) out[i] = pal[p[i]];
+    plat_video_unlock();
+    return w;
+}
+
+// Test aid: compares scene.c's picture with the one the game drew.
+int host_compare(int box[4]) {
+    static u8 px[NORMAL_W * VIEW_H];
+    if (scene_ready() != 2) return -1;
+    u16 page = r16(sel_base[game_entry[4] >> 3], 0xCF60);          // where the game just drew
+    scene_draw(px, NORMAL_W, 1e18);
+    int n = 0;
+    box[0] = box[1] = 999;
+    box[2] = box[3] = -1;
+    for (int i = 0; i < NORMAL_W * VIEW_H; i++) {
+        int x = i % NORMAL_W, y = i / NORMAL_W;
+        if (px[i] == planes[x & 3][(u16)(page + y * 80 + x / 4)]) continue;
+        n++;
+        if (x < box[0]) box[0] = x;
+        if (y < box[1]) box[1] = y;
+        if (x > box[2]) box[2] = x;
+        if (y > box[3]) box[3] = y;
+    }
+    return n;
 }
 
 // ---- Time, input and presentation ------------------------------------------
 
 typedef struct { u8 code, ext, down; } Key;
 static Key keys[64];
-static unsigned key_head, key_tail;
+static _Atomic unsigned key_head, key_tail;     // filled by the window's thread, emptied by the game's
 static u8 port60;
 static u16 counters_at[8];
 static double vbl_state;
 
 void host_key(u8 code, int ext, int down) {
-    if (key_head - key_tail < 64) keys[key_head++ % 64] = (Key){code, ext, down};
+    if (key_head - key_tail >= 64) return;
+    keys[key_head % 64] = (Key){code, ext, down};
+    key_head++;
 }
 
 static u64 ticks(void) { return (u64)(plat_time() * TICK_HZ); }
@@ -189,7 +238,8 @@ static void deliver_keys(void) {
     if (busy) return;
     busy = 1;
     while (key_tail != key_head) {
-        Key k = keys[key_tail++ % 64];
+        Key k = keys[key_tail % 64];
+        key_tail++;
         if (k.ext) { port60 = 0xE0; interrupt(9); }
         port60 = k.code | (k.down ? 0 : 0x80);
         interrupt(9);
@@ -213,12 +263,6 @@ static void service(void) {
 // times a loop against it, and overflows on fast machines otherwise
 // ("Runtime error 200").
 void host_poll(void) { bios_extra++; service(); }
-
-static void present(void) {
-    if (!dirty) return;
-    dirty = 0;
-    plat_present();
-}
 
 // Called when the game is waiting for time to pass.
 void host_idle(void) {

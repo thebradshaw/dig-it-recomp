@@ -1,7 +1,9 @@
 // Runs the game with no window, on a simulated clock. Used by the tests.
 // Script lines on standard input: "<seconds> down|up <scancode>",
 // "<seconds> shot <file.ppm>", "<seconds> poke <offset>=<value>" (a word in the
-// game's data segment) and "<seconds> quit".
+// game's data segment), "<seconds> set <setting>=<value>", "<seconds> compare"
+// (native gameplay picture against the original's) and "<seconds> quit".
+#include "enhance.h"
 #include "host.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -22,13 +24,21 @@ static void next_line(void) {
 }
 
 static void shot(const char *path) {
-    static u32 px[64000];
-    vga_render(px);
+    static u32 px[WIDE_W * VIEW_H];
+    int w = host_picture(px);
     FILE *f = fopen(path, "wb");
     if (!f) return;
-    fprintf(f, "P6 320 200 255\n");
-    for (int i = 0; i < 64000; i++) { fputc(px[i] >> 16, f); fputc(px[i] >> 8 & 255, f); fputc(px[i] & 255, f); }
+    fprintf(f, "P6 %d %d 255\n", w, VIEW_H);
+    for (int i = 0; i < w * VIEW_H; i++) { fputc(px[i] >> 16, f); fputc(px[i] >> 8 & 255, f); fputc(px[i] & 255, f); }
     fclose(f);
+}
+
+static void compare(void) {             // prints when the native picture is not the original one
+    static int frames, bad, worst;
+    int box[4], n = host_compare(box);
+    if (n >= 0) { frames++; bad += n > 0; if (n > worst) worst = n; }
+    if (!strcmp(arg, "report")) fprintf(stderr, "compared %d frames, %d differ, at most %d pixels\n", frames, bad, worst);
+    else if (n > 0 && arg[0]) { fprintf(stderr, "%.3f: %d pixels differ in %d,%d-%d,%d\n", now, n, box[0], box[1], box[2], box[3]); }
 }
 
 void plat_init(const Options *o) { (void)o; next_line(); }
@@ -52,6 +62,8 @@ void plat_pump(void) {
     while (now >= next_at) {
         if (!strcmp(verb, "quit")) { host_quit(0); next_at = 1e18; return; }
         if (!strcmp(verb, "shot")) shot(arg);
+        else if (!strcmp(verb, "compare")) compare();
+        else if (!strcmp(verb, "set")) settings_set(arg);
         else if (!strcmp(verb, "poke")) {
             char *v;
             u16 at = strtol(arg, &v, 0);
@@ -61,7 +73,8 @@ void plat_pump(void) {
         next_line();
     }
 }
-void plat_present(void) {}
+void plat_video_lock(void) {}
+void plat_video_unlock(void) {}
 void plat_wait(double t) { if (t > now) now = t; }
 void plat_shutdown(void) {}
 
@@ -76,6 +89,7 @@ void fatal(const char *fmt, ...) {
 int main(int argc, char **argv) {
     if (argc < 3) { fprintf(stderr, "usage: %s DATA_DIR SAVE_DIR [SOUND.raw] < script\n", argv[0]); return 2; }
     Options o = {argv[1], argv[2], argc, argv};
+    settings_load(o.save_dir);
     if (argc > 3) wav = fopen(argv[3], "wb");
     plat_init(&o);
     host_run(&o);

@@ -23,7 +23,7 @@ add_custom_command(
   DEPENDS ${MAIN_EXE} tools/recomp.py tools/config.py tools/ne.py
   COMMENT "Translating MAIN.EXE to C")
 
-add_library(game STATIC ${GEN_SOURCES} src/host.c src/audio.c src/data.c src/music.c third_party/nuked/opl3.c)
+add_library(game STATIC ${GEN_SOURCES} src/host.c src/audio.c src/data.c src/music.c src/scene.c src/settings.c third_party/nuked/opl3.c)
 target_include_directories(game PUBLIC src ${GEN})
 if(NOT MSVC)
   target_compile_options(game PRIVATE -fwrapv -fno-strict-aliasing -w)

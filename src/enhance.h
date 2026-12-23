@@ -1,0 +1,43 @@
+// What this port adds to the original game: player settings, and the native
+// drawing of gameplay (scene.c). Called from patches listed in tools/config.py.
+#pragma once
+#include "x86.h"
+
+enum { A_LEFT, A_RIGHT, A_UP, A_DOWN, A_JUMP, A_SHOOT, A_DIG, A_START, A_BACK, A_PAUSE, A_COUNT };
+
+typedef struct {
+    int wide;              // 16:9 instead of 4:3
+    int fps;               // 0 = as fast as the display, 23 = like the original, or a limit such as 60
+    int crt;               // look of an old monitor
+    int fullscreen;
+    int jump;              // 1 = Donkey Kong Country-style jump
+    int skip_cutscenes;
+    int autosave;
+    int clean_audio;       // smooth out the hiss and clicks of the 8-bit sounds
+    int key[A_COUNT][2];   // SDL scancodes, 0 = none
+    int pad[A_COUNT][2];   // SDL gamepad buttons, 100 = left trigger, 101 = right trigger, -1 = none
+} Settings;
+extern Settings cfg;
+void settings_load(const char *dir);
+void settings_save(void);
+int settings_set(const char *line);      // "name=value"; 0 if there is no such setting
+
+#define NORMAL_W 320
+#define WIDE_W 427         // 200 lines of 1.2:1 pixels at 16:9
+#define VIEW_H 200
+
+enum { SPRITE, SPRITE_FLIPPED, SHADOW, PIXEL, DUST, PLATFORM, GLYPH };
+void scene_begin(void);
+void scene_end(void);
+void scene_flip(void);
+void scene_hud(int on);
+void scene_layers(int parallax);
+void scene_front(void);
+void scene_sprite(int kind);
+void scene_seen(void);
+void scene_platform(void);
+void scene_pixel(void);
+void scene_dust(void);
+void scene_glyph(void);
+int scene_ready(void);                              // 1 = a gameplay frame is showing, 2 = and the game has not yet flipped to it
+void scene_draw(u8 *out, int width, double now);    // width x 200 colour numbers

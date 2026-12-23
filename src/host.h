@@ -18,7 +18,8 @@ void host_run(const Options *o);
 void host_key(u8 scancode, int extended, int down);   // set-1 scancodes
 void host_quit(int code);
 const char *host_data_dir(void);
-void vga_render(u32 *argb);                           // 320x200 pixels
+int host_picture(u32 *argb);                          // newest picture: returns its width, 200 lines, at most WIDE_W x VIEW_H
+int host_compare(int box[4]);                         // pixels that scene.c draws differently and where, or -1
 int host_quitting(void);
 void host_idle(void);                                 // show the picture and wait for the next tick
 
@@ -27,8 +28,9 @@ void plat_init(const Options *o);
 void plat_ready(void);               // the sound mixer may be called from here on
 double plat_time(void);              // seconds since start
 void plat_pump(void);                // read input, may call host_key
-void plat_present(void);             // called after each finished frame
 void plat_wait(double until);        // sleep until plat_time() reaches this
+void plat_video_lock(void);          // held while the picture is handed over
+void plat_video_unlock(void);
 void plat_audio_lock(void);
 void plat_audio_unlock(void);
 void plat_shutdown(void);
