@@ -10,6 +10,22 @@ A call pushes a real return address. A return pops it into `R_cs:R_ip` and retur
 ## Replacing a function
 Add `(segment, offset)` to `HOOKS` in `tools/config.py` and write `void hook_<segment>_<offset>(void)`. It must pop its return address and arguments as the original did. It can call the original as `f_<segment>_<offset>()`.
 
+## Changing part of a function
+`PATCHES` in `tools/config.py` puts a line of C in front of one instruction. It can read the registers and jump to another instruction of the same function. The build stops if a patch is never reached, so a wrong address can't go unnoticed.
+
+`src/play.c` holds the changes to how the game plays: the jump, autosave and the Setup menu. Each one follows a setting in `cfg` (`src/settings.c`).
+
+## Gameplay picture
+The original draws a 320x200 picture about 23 times a second. Patches note down what goes into each picture, and `src/scene.c` draws the same things again: wider, and at any moment between two of the game's frames.
+
+- `scene_begin` and `scene_end` enclose one frame. The game waits after drawing, so the newest frame is on the screen before the original would show it, and smooth motion adds no delay.
+- Moving things are matched with the previous frame by the place in the code that drew them.
+- Menus, maps and cutscenes are not gameplay. They are shown as the original drew them.
+- Worlds 1 and 3 use the VGA card's planes ([7A54] = 1). Worlds 2 and 4 use plain memory ([7A54] = 0), sway each line, and have darker shadows. **Test both kinds.** The map before a level chooses the kind, so set the world ([129E]) before the map opens.
+- `digit-headless` can compare this picture with the original's, pixel by pixel (`compare`). Known differences: the original cuts sprites one line early at the bottom, leaves a few pixels at the left edge when a line sways, and halves a shadow in worlds 2 and 4 when it touches an edge.
+
+In the window, the game runs in its own thread. The main thread handles input and draws at the display's rate.
+
 ## Host
 `src/host.c` stands in for DOS, the DPMI extender, the BIOS and the VGA card.
 
@@ -33,3 +49,5 @@ The original driver was in DIGIT.EXE and was called through interrupt 81h. `src/
 | 18, 19, 1A | fade out, wait for the end, stop |
 | 1B | load a song by name |
 | 1C, 1D, 1E | load a song to a slot, choose a slot, play a slot |
+
+With `clean_audio`, effects are resampled once at the start with a windowed sinc, faded at both ends and gated. Loud peaks are rounded instead of cut, and music is the same on both sides.

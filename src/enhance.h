@@ -30,6 +30,7 @@ enum { SPRITE, SPRITE_FLIPPED, SHADOW, PIXEL, DUST, PLATFORM, GLYPH };
 void scene_begin(void);
 void scene_end(void);
 void scene_flip(void);
+void scene_leave(void);
 void scene_hud(int on);
 void scene_layers(int parallax);
 void scene_front(void);

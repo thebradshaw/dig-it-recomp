@@ -31,6 +31,8 @@ PATCHES = {
     (3, 0xAE3B): 'scene_end();',
     (3, 0x9EA0): 'scene_end();',                                # the last frame before the player dies
     (4, 0x097B): 'scene_flip();',                               # another page is shown
+    (3, 0x017C): 'scene_flip();',                               # the same in worlds 2 and 4
+    (3, 0xD999): 'scene_leave();',                              # the level is over
     (3, 0x79F3): 'scene_hud(1);',
     (3, 0x7B10): 'scene_hud(0);',
     (4, 0x0846): 'scene_layers(0);',
@@ -42,16 +44,18 @@ PATCHES = {
     (3, 0x10EB): 'scene_seen();',
     (3, 0x10ED): 'scene_sprite(SHADOW);',
     (4, 0x2E8F): 'scene_platform();',
-    (4, 0x24DB): 'scene_pixel();',
+    (3, 0x55CB): 'scene_pixel();',
     (3, 0x2144): 'scene_dust();',
-    (4, 0x0DC4): 'scene_glyph();',
+    (4, 0x0EE4): 'scene_glyph();',
     # Donkey Kong Country-style jump: let go early for a short hop, and jump
     # just after running off a ledge. Held down, it is the original's jump.
     (3, 0x6AB3): 'if(jump_released())goto L6ad7;',
     (3, 0x6FBB): 'jump_off_ledge();',
     (3, 0x6AFB): 'if(jump_late()){push16(0x6c17);f_3_68c8();goto L6c17;}',
-    # Cutscenes: the text and picture screens, and the company logo at the start.
-    (2, 0x161C): 'if(cfg.skip_cutscenes){R_ip=pop16();R_cs=pop16();R.sp+=14;return;}',
+    # Cutscenes: the story before a new game (the menu's Intro still shows it),
+    # the ones between worlds, and the company logo at the start.
+    (1, 0x27C7): 'if(cfg.skip_cutscenes)goto L27ca;',
+    (3, 0xDAFF): 'if(cfg.skip_cutscenes){R.sp+=14;goto Ldb04;}',
     (3, 0xDFA1): 'if(cfg.skip_cutscenes&&r16(S_ss.base,R.sp)==0x2819){R_ip=pop16();R_cs=pop16();R.sp+=8;return;}',
     # Back to the map after a finished level.
     (2, 0x00AA): 'if(!R.ax&&game_started())R.ax=1;',

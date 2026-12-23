@@ -20,7 +20,7 @@ typedef struct {
 } Draw;
 
 typedef struct {
-    int camx, camy, layers, parallax, front, front_at, count, maps, moved;
+    int camx, camy, sway, layers, parallax, front, front_at, count, maps, moved;
     double time;
     u8 map[MAPS][256];
     Draw draw[DRAWS];
@@ -34,6 +34,11 @@ static int dw(u16 at) { return (s16)r16(DS, at); }
 static u16 arg(int n) { return r16(S_ss.base, (u16)(R.sp + 2 * n)); }
 static u16 word(u32 a) { return mem[a & (MEM_SIZE - 1)] | mem[(a + 1) & (MEM_SIZE - 1)] << 8; }
 static u8 byte(u32 a) { return mem[a & (MEM_SIZE - 1)]; }
+
+// Worlds 1 and 3 draw to the VGA card's four planes. Worlds 2 and 4 use plain
+// rows of pixels in memory, and their level sways: each line is shifted by a
+// table that moves on with every frame.
+static int planar(void) { return dw(0x7A54) != 0; }
 
 // ---- Noting down what the game draws ---------------------------------------
 
@@ -50,6 +55,10 @@ void scene_flip(void) {
     else ready = 0;
 }
 
+// Some screens after a level, such as the map, do not always show a new page
+// that way, so leaving the level counts too.
+void scene_leave(void) { recording = ready = flips = 0; }
+
 void scene_hud(int on) { hud = on; }
 int scene_ready(void) { return ready ? 1 + flips : 0; }
 
@@ -58,6 +67,7 @@ void scene_layers(int parallax) {
     next->camx = arg(3);
     next->camy = arg(2);
     next->parallax = parallax;
+    next->sway = planar() ? -1 : dw(0xC63A) / 2;
     next->layers = 1;
 }
 
@@ -179,6 +189,7 @@ void scene_end(void) {
 static u8 *pic;
 static int W, vx, vy;           // picture width, level position of its top left corner
 static const u8 *shade;         // colours a shadow may produce
+static int deep;                // shadows are twice as dark in worlds 2 and 4
 
 static void put(int x, int y, u8 c) { if ((unsigned)x < (unsigned)W && (unsigned)y < VIEW_H) pic[y * W + x] = c; }
 
@@ -199,7 +210,7 @@ static void draw_columns(const Draw *d, int x, int y, int bottom) {
                 if (sy > bottom || (unsigned)sx >= (unsigned)W || (unsigned)sy >= VIEW_H) continue;
                 u8 *q = &pic[sy * W + sx];
                 if (d->kind != SHADOW) *q = v;
-                else if (shade[(u8)(v + *q)]) *q += v;
+                else if (shade[(u8)((v << deep) + *q)]) *q += v << deep;
             }
         }
     }
@@ -208,20 +219,27 @@ static void draw_columns(const Draw *d, int x, int y, int bottom) {
 static int mix(int a, int b, double t) { double v = a + (b - a) * t; return (int)(v + 65536.5) - 65536; }
 static int mod(int a, int n) { a %= n; return a < 0 ? a + n : a; }
 
+// Where column x of a row is, from the start of that row.
+static u16 column(int x, int flat) { return flat ? x : (x & 3) * 0x4000 + (x >> 2); }
+
 static void draw_layers(const Scene *s, int left, int right) {
+    int flat = s->sway >= 0, level = dw(0x7B2E);
     for (int y = 0; y < VIEW_H; y++) {
         int r = (vy + y) * 2, b = mod((vy >> 1) + y, 200) * 2;
         u32 near_row = sel_base[r16(DS, 0x7B3A + r) >> 3], mask_row = sel_base[r16(DS, 0x87BA + r) >> 3];
         u32 back_row = sel_base[r16(DS, 0x943A + b) >> 3];
         u16 near_off = r16(DS, 0xA0BA + r), back_off = r16(DS, 0xB9BA + b);
         u8 *q = pic + y * W;
+        int sway = flat ? dw(0xC63C + mod(s->sway + vy + y, 200) * 2) : 0;
         for (int x = left; x < right; x++) {
-            int lx = vx + x;
-            u16 o = near_off + (lx & 3) * 0x4000 + (lx >> 2);
+            int lx = vx + x - sway;
+            if (lx < 0) lx = 0;
+            if (lx >= level) lx = level - 1;
+            u16 o = near_off + column(lx, flat);
             u8 v = byte(near_row + o);
             if (s->parallax) {
-                int bx = mod((vx >> 1) + x, 640);
-                v |= byte(mask_row + o) & byte(back_row + (u16)(back_off + (bx & 3) * 0x4000 + (bx >> 2)));
+                int bx = mod((vx >> 1) + x - sway, 640);
+                v |= byte(mask_row + o) & byte(back_row + (u16)(back_off + column(bx, flat)));
             }
             q[x] = v;
         }
@@ -240,7 +258,7 @@ static void lift_platform(const Scene *s, const Draw *d, int left, int right) {
         for (int c = 0; c < d->w; c++) {
             int x = d->x + c - vx, bx = mod((vx >> 1) + x, 640);
             if (x >= left && x < right && byte(d->data + 4 + i * d->w + c))
-                pic[y * W + x] = byte(back_row + (u16)(back_off + (bx & 3) * 0x4000 + (bx >> 2)));
+                pic[y * W + x] = byte(back_row + (u16)(back_off + column(bx, s->sway >= 0)));
         }
     }
 }
@@ -286,7 +304,8 @@ void scene_draw(u8 *out, int width, double now) {
     const Scene *s = cur;
     pic = out;
     W = width;
-    shade = mem + sel_base[(4 * 16 + 7) >> 3] + 0x19F0;
+    deep = s->sway >= 0;
+    shade = mem + sel_base[(4 * 16 + 7) >> 3] + (deep ? 0x1AF0 : 0x19F0);
     double t = cfg.fps == 23 || !s->moved ? 1 : (now - s->time) / FRAME_TIME;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
 

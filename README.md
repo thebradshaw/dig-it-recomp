@@ -31,6 +31,20 @@ Put `DIGIT0.XRS` to `DIGIT4.XRS` and `DIGITX.XRS` in a folder named `game` next 
 | Esc | Back | Back or quit |
 | F11 or Alt+Enter | | Full screen |
 
+These switch an option on or off while you play:
+
+| Key | Option |
+|---|---|
+| F2 | Cleaner sound: less hiss, no clicks |
+| F3 | Skip cutscenes. The menu's Intro still plays it |
+| F4 | Autosave after each finished level |
+| F5 | Wide view (16:9) or the original 4:3 |
+| F6 | Motion: as smooth as the display, 60 FPS, or the original's 23 |
+| F7 | CRT look |
+| F8 | Donkey Kong Country-style jump: let go early for a short hop, and jump just after leaving a ledge |
+
+Options, keys and gamepad buttons are kept in `settings.ini` in the save folder. Keys are SDL scancodes and buttons are SDL gamepad buttons (100 and 101 are the triggers).
+
 ## Tests
 
 `digit-headless DATA_DIR SAVE_DIR < script` plays without a window on a simulated clock. The script format is at the top of `src/platform_headless.c`.

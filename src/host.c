@@ -181,14 +181,17 @@ int host_picture(u32 *out) {
 int host_compare(int box[4]) {
     static u8 px[NORMAL_W * VIEW_H];
     if (scene_ready() != 2) return -1;
-    u16 page = r16(sel_base[game_entry[4] >> 3], 0xCF60);          // where the game just drew
+    u32 ds = sel_base[game_entry[4] >> 3];
+    u16 page = r16(ds, 0xCF60);                     // where the game just drew
+    int planar = r16(ds, 0x7A54);
+    const u8 *flat = mem + sel_base[r16(ds, 0x7B20) >> 3];
     scene_draw(px, NORMAL_W, 1e18);
     int n = 0;
     box[0] = box[1] = 999;
     box[2] = box[3] = -1;
     for (int i = 0; i < NORMAL_W * VIEW_H; i++) {
         int x = i % NORMAL_W, y = i / NORMAL_W;
-        if (px[i] == planes[x & 3][(u16)(page + y * 80 + x / 4)]) continue;
+        if (px[i] == (planar ? planes[x & 3][(u16)(page + y * 80 + x / 4)] : flat[i])) continue;
         n++;
         if (x < box[0]) box[0] = x;
         if (y < box[1]) box[1] = y;
