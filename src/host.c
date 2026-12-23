@@ -129,6 +129,7 @@ u8 vga_read(u16 a) {
 }
 
 void vga_write(u16 a, u8 v) {
+    dirty = 1;
     if (seq[4] & 8) { planes[a & 3][a & 0xFFFC] = v; return; }
     int latched = (gc[5] & 3) == 1;
     for (int p = 0; p < 4; p++)
