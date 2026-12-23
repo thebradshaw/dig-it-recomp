@@ -26,21 +26,29 @@ int settings_set(const char *line);      // "name=value"; 0 if there is no such 
 #define WIDE_W 427         // 200 lines of 1.2:1 pixels at 16:9
 #define VIEW_H 200
 
-enum { SPRITE, SPRITE_FLIPPED, SHADOW, PIXEL, DUST, PLATFORM, GLYPH };
-void scene_begin(void);
+enum { SPRITE, SPRITE_FLIPPED, SHADOW, PIXEL, DUST, PLATFORM, GLYPH, BLIT };
+enum { PLAY, MENU, MAP };      // what kind of scene
+void scene_begin(int kind);
 void scene_end(void);
 void scene_flip(void);
 void scene_leave(void);
 void scene_hud(int on);
 void scene_layers(int parallax);
-void scene_front(void);
+void scene_front(int page);
+void scene_blit(void);
+void host_sides(int fold, int keep);     // how the next pictures' sides are filled, see fill_sides
+void host_still(int page);
 void scene_sprite(int kind);
 void scene_seen(void);
 void scene_platform(void);
 void scene_pixel(void);
-void scene_dust(void);
+void scene_dust(int color);
 void scene_glyph(void);
 // play.c
+int jump_start(void);
+int jump_pose(int pose);
+int jump_landed(void);
+int jump_skidding(void);
 int jump_released(void);
 void jump_off_ledge(void);
 int jump_late(void);
@@ -48,5 +56,5 @@ int autosave_now(void);
 int game_started(void);
 void setup_picture(void);
 
-int scene_ready(void);                              // 1 = a gameplay frame is showing, 2 = and the game has not yet flipped to it
+int scene_ready(void);                              // 1 = a recorded frame is showing, 2 = and the game has not yet flipped to it
 void scene_draw(u8 *out, int width, double now);    // width x 200 colour numbers

@@ -25,19 +25,30 @@ PATCHES = {
     (1, 0x19B6): 'if(r16(S_ss.base,(u16)(R.bp-4))==5)w16(S_ss.base,(u16)(R.bp-4),r16(S_ss.base,(u16)(R.bp-6))==6?4:6);',
 
     # Note down everything a gameplay frame draws, for scene.c.
-    (3, 0xAAF1): 'scene_begin();',
-    (3, 0xACCD): 'scene_begin();',
+    (3, 0xAAF1): 'scene_begin(PLAY);',
+    (3, 0xACCD): 'scene_begin(PLAY);',
+    (3, 0xDEBE): 'scene_begin(MENU);',                          # the menu's two boards
+    (3, 0xDF4C): 'scene_end();',
+    (2, 0x0B87): 'scene_begin(MAP);',                           # the map of a world
+    (2, 0x0E3D): 'scene_end();',
+    # Sides of full-screen pictures in the wide view.
+    (1, 0x285B): 'host_sides(40,1);',                           # the animated title starts
+    (2, 0x15EA): 'host_still(0x15);',                           # a story picture without its text
     (3, 0xAC92): 'scene_end();',                                # the frame is drawn, now the game waits
     (3, 0xAE3B): 'scene_end();',
     (3, 0x9EA0): 'scene_end();',                                # the last frame before the player dies
     (4, 0x097B): 'scene_flip();',                               # another page is shown
-    (3, 0x017C): 'scene_flip();',                               # the same in worlds 2 and 4
+    (4, 0x0990): 'if(!(R.bx&0xff))scene_flip();',               # the same where the card has only one
+    (4, 0x09B9): 'if(!(R.bx&0xff))scene_flip();',
     (3, 0xD999): 'scene_leave();',                              # the level is over
     (3, 0x79F3): 'scene_hud(1);',
     (3, 0x7B10): 'scene_hud(0);',
     (4, 0x0846): 'scene_layers(0);',
     (4, 0x085A): 'scene_layers(1);',
-    (4, 0x086E): 'scene_front();',
+    (4, 0x0885): 'scene_layers(2);',
+    (4, 0x086E): 'scene_front(-1);',
+    (2, 0x0CEE): 'scene_front(0x18);',
+    (4, 0x29DB): 'scene_blit();',
     (3, 0x1049): 'scene_sprite(SPRITE);',
     (3, 0x1099): 'scene_seen();',
     (3, 0x109B): 'scene_sprite(SPRITE_FLIPPED);',
@@ -45,18 +56,23 @@ PATCHES = {
     (3, 0x10ED): 'scene_sprite(SHADOW);',
     (4, 0x2E8F): 'scene_platform();',
     (3, 0x55CB): 'scene_pixel();',
-    (3, 0x2144): 'scene_dust();',
+    (3, 0x2144): 'scene_dust(0x82);',
+    (2, 0x03AD): 'scene_dust(0x80);',
     (4, 0x0EE4): 'scene_glyph();',
     # Donkey Kong Country-style jump: let go early for a short hop, and jump
     # just after running off a ledge. Held down, it is the original's jump.
     (3, 0x6AB3): 'if(jump_released())goto L6ad7;',
+    (3, 0x68C9): 'if(jump_start())goto L68ff;',                 # no waiting before take-off
+    (3, 0x6AD2): 'R.ax=jump_pose(R.ax);',                       # the crouch plays in the air instead
+    (3, 0x7838): 'if(jump_landed())goto L77a9;',                # nor a pause after landing
+    (3, 0x6E06): 'if(jump_skidding()){push16(0x6ea4);f_3_68c8();goto L6ea4;}',
     (3, 0x6FBB): 'jump_off_ledge();',
     (3, 0x6AFB): 'if(jump_late()){push16(0x6c17);f_3_68c8();goto L6c17;}',
     # Cutscenes: the story before a new game (the menu's Intro still shows it),
     # the ones between worlds, and the company logo at the start.
     (1, 0x27C7): 'if(cfg.skip_cutscenes)goto L27ca;',
     (3, 0xDAFF): 'if(cfg.skip_cutscenes){R.sp+=14;goto Ldb04;}',
-    (3, 0xDFA1): 'if(cfg.skip_cutscenes&&r16(S_ss.base,R.sp)==0x2819){R_ip=pop16();R_cs=pop16();R.sp+=8;return;}',
+    (3, 0xDFA1): 'if(cfg.skip_cutscenes&&r16(S_ss.base,R.sp)==0x2819){R_ip=pop16();R_cs=pop16();R.sp+=8;return;}host_sides(22,0);',
     # Back to the map after a finished level.
     (2, 0x00AA): 'if(!R.ax&&game_started())R.ax=1;',
     (3, 0xDDBE): 'if(autosave_now())f_2_00ce();',

@@ -5,9 +5,38 @@
 #define DS sel_base[game_entry[4] >> 3]
 static u16 get(u16 at) { return r16(DS, at); }
 
-enum { STATE = 0x150A, RISE_STEP = 0x1582, JUMP_USED = 0x1580, JUMP_KEY = 0x7900 };
+enum { STATE = 0x150A, RISE_STEP = 0x1582, JUMP_USED = 0x1580, JUMP_KEY = 0x7900,
+       FACING = 0x152E, SPEED = 0x1584, LEFT_KEY = 0x78FD, RIGHT_KEY = 0x78FE, POSE = 0x153A };
+enum { STAND = 0, RISE = 3 };
+
+static int held(u16 key) { return get(key) & 0xFF; }
 
 static int late;            // frames left in which a jump off a ledge still counts
+
+// The original crouches for four frames before it leaves the ground.
+int jump_start(void) {
+    if (!cfg.jump) return 0;
+    int way = held(RIGHT_KEY) ? 1 : held(LEFT_KEY) ? -1 : 0;
+    if (way) w16(DS, FACING, (u16)way);
+    w16(DS, SPEED, (u16)(way * 6));
+    w16(DS, RISE_STEP, 0);
+    w16(DS, JUMP_USED, 0xFFFF);
+    w16(DS, 0x1514, get(0x1512));       // the high jump, if the player has it
+    w16(DS, STATE, RISE);
+    return 1;
+}
+
+// The three pictures of that crouch show during the first frames of the rise.
+int jump_pose(int pose) { return cfg.jump && get(RISE_STEP) <= 3 ? 19 + get(RISE_STEP) : pose; }
+
+// It also stands still for three frames after a landing. Any key ends that.
+int jump_landed(void) {
+    if (!cfg.jump || get(POSE) != 30 || !(held(LEFT_KEY) || held(RIGHT_KEY) || held(JUMP_KEY))) return 0;
+    w16(DS, STATE, STAND);
+    return 1;
+}
+
+int jump_skidding(void) { return cfg.jump && held(JUMP_KEY) && !get(JUMP_USED); }
 
 int jump_released(void) { return cfg.jump && !(get(JUMP_KEY) & 0xFF) && get(RISE_STEP) >= 2; }
 

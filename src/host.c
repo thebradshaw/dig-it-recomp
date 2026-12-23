@@ -113,8 +113,17 @@ static u8 seq[8] = {0, 0, 15, 0, 14}, gc[16], crtc[32];
 static u8 seq_i, gc_i, crtc_i;
 static int dac_w, dac_r, dirty = 1;
 
+enum { FOLD = 14 };
+static int side_fold = FOLD, next_fold = FOLD, backdrop, seam = 20;    // see fill_sides
+void host_sides(int fold, int keep) { side_fold = next_fold = fold; backdrop = keep; }
+
 static void set_mode13(void) {
     memset(planes, 0, sizeof planes);
+    scene_leave();
+    side_fold = next_fold;
+    seam = 20;
+    next_fold = FOLD;
+    backdrop = 0;
     memset(crtc, 0, sizeof crtc);
     crtc[0x13] = 40;
     seq[2] = 15;
@@ -139,7 +148,14 @@ void vga_write(u16 a, u8 v) {
 }
 
 // What the window shows: colour numbers and palette, copied when the game waits.
-static u8 shown[NORMAL_W * VIEW_H], shown_dac[768];
+static u8 shown[NORMAL_W * VIEW_H], still[NORMAL_W * VIEW_H], shown_dac[768], old_dac[768];
+static double dac_time;
+
+void host_still(int page) {
+    memcpy(still, mem + sel_base[r16(sel_base[game_entry[4] >> 3], 0x7A60 + page * 2) >> 3], sizeof still);
+    backdrop = 2;
+    seam = 8;
+}
 
 static void present(void) {
     if (!dirty) return;
@@ -153,26 +169,59 @@ static void present(void) {
         for (int x = 0; x < NORMAL_W; x++)
             *q++ = chained ? planes[x & 3][(y * 320 + x) & 0xFFFC] : planes[x & 3][(u16)(row + x / 4)];
     }
-    memcpy(shown_dac, dac, sizeof dac);
+    if (backdrop == 1) { memcpy(still, shown, sizeof shown); backdrop = 2; }
+    if (memcmp(shown_dac, dac, sizeof dac)) {
+        memcpy(old_dac, shown_dac, sizeof dac);
+        memcpy(shown_dac, dac, sizeof dac);
+        dac_time = plat_time();
+    }
     plat_video_unlock();
+}
+
+// Fills the sides of a 4:3 picture for the wide view: the picture turned around,
+// getting darker outwards. Only its outer side_fold columns are used, over and
+// over, so that no lettering shows up there. An animated title (backdrop 1, then
+// 2 once kept) uses its first, empty picture, and a story picture the one without
+// its text; what differs from that fades in and out near the seam.
+static void fill_sides(u32 *out, const u32 *pal) {
+    enum { SIDE = (WIDE_W - NORMAL_W) / 2, RIM = 2 };       // many pictures have a black rim
+    const u8 *from = backdrop == 2 ? still : shown;
+    for (int y = 0; y < VIEW_H; y++)
+        for (int i = 0; i < WIDE_W; i++) {
+            int x = i - SIDE, m = x;
+            int away = x < RIM ? RIM - x : x >= NORMAL_W - RIM ? x - NORMAL_W + RIM + 1 : 0;   // from the picture
+            if (away) {
+                int k = (away - 1) % (2 * side_fold);
+                if (k >= side_fold) k = 2 * side_fold - 1 - k;
+                m = x < RIM ? RIM + k : NORMAL_W - 1 - RIM - k;
+            }
+            int in = x < NORMAL_W - 1 - x ? x : NORMAL_W - 1 - x;               // from its nearest edge
+            u32 c = pal[from[y * NORMAL_W + m]], keep = 256 - away * 150 / SIDE;
+            if (!away && (backdrop != 2 || in >= seam)) { out[y * WIDE_W + i] = pal[shown[y * NORMAL_W + x]]; continue; }
+            u32 d = away ? 0 : pal[shown[y * NORMAL_W + x]], share = away ? 0 : in * 256 / seam, mixed = 0xFF;
+            for (int k = 16; k >= 0; k -= 8)
+                mixed = mixed << 8 | (((c >> k & 255) * keep >> 8) * (256 - share) + (d >> k & 255) * share) >> 8;
+            out[y * WIDE_W + i] = mixed;
+        }
 }
 
 int host_picture(u32 *out) {
     static u8 px[WIDE_W * VIEW_H];
     u32 pal[256];
     plat_video_lock();
-    int w = NORMAL_W;
-    const u8 *p = shown;
-    if (scene_ready()) {
-        w = cfg.wide ? WIDE_W : NORMAL_W;
-        scene_draw(px, w, plat_time());
-        p = px;
-    }
+    double now = plat_time(), t = cfg.fps == 23 ? 1 : (now - dac_time) * TICK_HZ / 6;   // fades step once per frame
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
     for (int i = 0; i < 256; i++) {
-        u32 r = shown_dac[i * 3], g = shown_dac[i * 3 + 1], b = shown_dac[i * 3 + 2];
-        pal[i] = 0xFF000000u | (r << 2 | r >> 4) << 16 | (g << 2 | g >> 4) << 8 | (b << 2 | b >> 4);
+        pal[i] = 0xFF;
+        for (int k = 0; k < 3; k++) {
+            double v = old_dac[i * 3 + k] + (shown_dac[i * 3 + k] - old_dac[i * 3 + k]) * t;
+            pal[i] = pal[i] << 8 | (u32)(v * 255 / 63 + 0.5);
+        }
     }
-    for (int i = 0; i < w * VIEW_H; i++) out[i] = pal[p[i]];
+    int w = cfg.wide ? WIDE_W : NORMAL_W, ready = scene_ready();
+    if (ready) scene_draw(px, w, now);
+    if (!ready && cfg.wide) fill_sides(out, pal);
+    else for (int i = 0; i < w * VIEW_H; i++) out[i] = pal[(ready ? px : shown)[i]];
     plat_video_unlock();
     return w;
 }

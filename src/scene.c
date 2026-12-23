@@ -1,4 +1,4 @@
-// Draws gameplay natively. The original draws a 320x200 picture 23 times a
+// Draws gameplay, the menu and the maps natively. The original draws a 320x200 picture 23 times a
 // second; patches note down what goes into each of those pictures, and this
 // file draws the same things again at any width, and at any moment between two
 // of the game's own frames.
@@ -20,9 +20,9 @@ typedef struct {
 } Draw;
 
 typedef struct {
-    int camx, camy, sway, layers, parallax, front, front_at, count, maps, moved;
+    int kind, width, camx, camy, sway, tick, layers, parallax, front, front_at, count, maps, moved;
     double time;
-    u8 map[MAPS][256];
+    u8 map[MAPS][16];
     Draw draw[DRAWS];
 } Scene;
 
@@ -42,7 +42,9 @@ static int planar(void) { return dw(0x7A54) != 0; }
 
 // ---- Noting down what the game draws ---------------------------------------
 
-void scene_begin(void) {
+void scene_begin(int kind) {
+    next->kind = kind;
+    next->width = kind == MAP ? (dw(0x129E) == 4 ? 320 : 960) : dw(0x7B2E);
     hud = 0;
     next->count = next->maps = next->layers = next->front = 0;
     recording = 1;
@@ -67,13 +69,14 @@ void scene_layers(int parallax) {
     next->camx = arg(3);
     next->camy = arg(2);
     next->parallax = parallax;
+    next->tick = dw(0x7A5E);
     next->sway = planar() ? -1 : dw(0xC63A) / 2;
     next->layers = 1;
 }
 
-void scene_front(void) {
+void scene_front(int page) {
     if (!recording) return;
-    next->front = arg(4);
+    next->front = page < 0 ? arg(4) : page;
     next->front_at = next->count;
 }
 
@@ -120,9 +123,9 @@ void scene_pixel(void) {
     add(PIXEL, (s16)R.cx + dw(0x1476), (s16)R.dx + dw(0x1478), byte(DS + 0x7B22));
 }
 
-void scene_dust(void) {
+void scene_dust(int color) {
     if (!recording || R.di >= 64000) return;
-    Draw *d = add(DUST, R.di % 320 + dw(0x1476), R.di / 320 + dw(0x1478), 0x82);
+    Draw *d = add(DUST, R.di % 320 + dw(0x1476), R.di / 320 + dw(0x1478), color);
     d->key = R.si << 3 ^ DUST;
     d->period = 320;
 }
@@ -135,11 +138,23 @@ void scene_glyph(void) {
     d->h = R.dx - R.bx + 1;
     d->ui = hud ? 1 : 2;
     const u8 *m = mem + DS + 0xD0C8;
-    if (!next->maps || memcmp(next->map[next->maps - 1], m, 256)) {
+    if (!next->maps || memcmp(next->map[next->maps - 1], m, 16)) {
         if (next->maps == MAPS) next->maps--;
-        memcpy(next->map[next->maps++], m, 256);
+        memcpy(next->map[next->maps++], m, 16);
     }
     d->map = next->maps - 1;
+}
+
+// Part of a page of pictures, on the menu and the maps.
+void scene_blit(void) {
+    if (!recording) return;
+    u16 from = arg(0) == 0x312 ? arg(11) : arg(0);      // through the wrapper at 4:02F1, or directly
+    u32 page = sel_base[r16(DS, 0x7A60 + r16(DS, 0xCF5C) * 2) >> 3];
+    Draw *d = add(BLIT, (s16)R.si + dw(0x1476), (s16)R.di + dw(0x1478), page + R.bx * 320 + R.ax);
+    d->key = (u32)from << 16 ^ BLIT;
+    d->w = R.cx - R.ax + 1;
+    d->h = R.dx - R.bx + 1;
+    if (from == 0x370) d->period = 336;                 // bubbles
 }
 
 static int apart(int a, int b) { return a > b ? a - b : b - a; }
@@ -164,7 +179,7 @@ void scene_end(void) {
         int j = 0;
         for (int i = 0; i < s->count; i++) {
             Draw *d = &s->draw[i];
-            if (d->ui || !old->count) continue;
+            if (!old->count) continue;
             for (int k = 0; k < old->count; k++) {        // usually the next one
                 const Draw *o = &old->draw[(j + k) % old->count];
                 if (o->key != d->key) continue;
@@ -222,22 +237,85 @@ static int mod(int a, int n) { a %= n; return a < 0 ? a + n : a; }
 // Where column x of a row is, from the start of that row.
 static u16 column(int x, int flat) { return flat ? x : (x & 3) * 0x4000 + (x >> 2); }
 
+// ---- The menu ---------------------------------------------------------------
+
+// The menu is a cave 640 wide with two boards in it, each made to fill a 320
+// wide screen. For the wide view the boards move apart so that each has a whole
+// screen to itself. The cave goes on beyond its ends turned around, and the
+// part between the boards is drawn forward, back and forward again.
+enum {
+    CAVE = 640, SIDE = (WIDE_W - NORMAL_W) / 2,
+    TURN_BACK = 336, TURN_ON = 283,                     // between the boards, which take 43-274 and 345-613
+    GAP = 2 * (TURN_BACK - TURN_ON) + 1,                // = WIDE_W - NORMAL_W: how much further apart they are
+};
+
+static int cave_column(int at) {                        // the column of the original to draw at a wide position
+    int x = at - SIDE;
+    if (x < 0) return -1 - x;
+    if (x > TURN_BACK) x = x <= TURN_BACK + GAP / 2 + 1 ? 2 * TURN_BACK + 1 - x : x - GAP;
+    return x < CAVE ? x : 2 * CAVE - 1 - x;
+}
+
+static void draw_menu_layers(void) {
+    int flat = !planar();
+    for (int y = 0; y < VIEW_H; y++) {
+        int b = mod((vy >> 1) + y, 200) * 2, row = (vy + y) * 2;
+        u32 near_row = sel_base[r16(DS, 0x7B3A + row) >> 3], mask_row = sel_base[r16(DS, 0x87BA + row) >> 3];
+        u32 back_row = sel_base[r16(DS, 0x943A + b) >> 3];
+        u16 near_off = r16(DS, 0xA0BA + row), back_off = r16(DS, 0xB9BA + b);
+        for (int x = 0; x < W; x++) {
+            int at = vx + x, c = cave_column(at);
+            // The far edges reach the boards again: rock from between the boards goes there instead.
+            if (at < SIDE && c > 40 && y >= 28 && y < 152) c = 342 - (c - 41);
+            if (at >= SIDE + GAP + CAVE && c < 616 && y >= 12 && y < 162) c = 276 + (615 - c);
+            u16 o = near_off + column(c, flat);
+            pic[y * W + x] = byte(near_row + o) | (byte(mask_row + o) & byte(back_row + (u16)(back_off + column(mod(vx * 3 / 8 + x - SIDE, 640), flat))));
+        }
+    }
+}
+
+// The floor of the cave under every 16th column from 48 on, where the animals walk.
+static const u8 cave_floor[] = {178, 176, 175, 173, 173, 178, 182, 184, 183, 180, 178, 176, 178, 178, 173, 168, 165, 166,
+    169, 172, 175, 179, 182, 185, 184, 182, 179, 176, 177, 180, 183, 180, 178, 180, 181, 181};
+static int floor_at(int x) {
+    int n = (int)sizeof cave_floor, i = x < 48 ? 0 : (x - 48) / 16, f = (x - 48) & 15;
+    if (i >= n - 1 || x < 48) return cave_floor[i ? n - 1 : 0];
+    return (cave_floor[i] * (16 - f) + cave_floor[i + 1] * f) / 16;
+}
+
+// Moves something the menu draws to its place in the wide cave. What is on a
+// board stays on it; the animals on the floor walk the whole longer way.
+static void menu_place(const Draw *d, int *x, int *y) {
+    int level = *x + vx, middle = level + 16;
+    if (d->kind == BLIT || *y + vy < 100) { *x += middle < (TURN_BACK + TURN_ON) / 2 ? SIDE : SIDE + GAP; return; }
+    int first = 54, last = 603, at = first + SIDE + (middle - first) * (last - first + GAP) / (last - first);
+    *x += at - middle;
+    *y += floor_at(cave_column(at)) - floor_at(middle);
+}
+
+// ---- The level --------------------------------------------------------------
+
 static void draw_layers(const Scene *s, int left, int right) {
-    int flat = s->sway >= 0, level = dw(0x7B2E);
+    int flat = s->sway >= 0, level = s->width;
+    int drift = s->tick + 8 + (vx >> 1);            // the sky behind some maps moves by itself
     for (int y = 0; y < VIEW_H; y++) {
         int r = (vy + y) * 2, b = mod((vy >> 1) + y, 200) * 2;
         u32 near_row = sel_base[r16(DS, 0x7B3A + r) >> 3], mask_row = sel_base[r16(DS, 0x87BA + r) >> 3];
         u32 back_row = sel_base[r16(DS, 0x943A + b) >> 3];
         u16 near_off = r16(DS, 0xA0BA + r), back_off = r16(DS, 0xB9BA + b);
+        u32 sky[3] = {sel_base[r16(DS, 0x95CA + r) >> 3], sel_base[r16(DS, 0x975A + r) >> 3], sel_base[r16(DS, 0x98EA + y * 2) >> 3]};
+        u16 hill_off = r16(DS, 0xBCDA + r), sky_off = r16(DS, 0xBE6A + y * 2);
         u8 *q = pic + y * W;
         int sway = flat ? dw(0xC63C + mod(s->sway + vy + y, 200) * 2) : 0;
         for (int x = left; x < right; x++) {
             int lx = vx + x - sway;
-            if (lx < 0) lx = 0;
-            if (lx >= level) lx = level - 1;
+            lx = mod(lx, 2 * level), lx = lx < level ? lx : 2 * level - 1 - lx;   // turned around beyond the ends
             u16 o = near_off + column(lx, flat);
             u8 v = byte(near_row + o);
-            if (s->parallax) {
+            if (s->parallax == 2) {
+                u16 h = hill_off + column((vx >> 1) + x, flat);
+                v |= byte(mask_row + o) & (byte(sky[0] + h) | (byte(sky[1] + h) & byte(sky[2] + (u16)(sky_off + column(mod(drift + x, 320), flat)))));
+            } else if (s->parallax) {
                 int bx = mod((vx >> 1) + x - sway, 640);
                 v |= byte(mask_row + o) & byte(back_row + (u16)(back_off + column(bx, flat)));
             }
@@ -267,9 +345,11 @@ static void lift_platform(const Scene *s, const Draw *d, int left, int right) {
 // moves twice as fast as the level. Each has a start and a length per column.
 static void draw_front(const Scene *s, int left, int right) {
     u32 page = sel_base[r16(DS, 0x7A60 + s->front * 2) >> 3];
-    int below = 2 * (dw(0x7B34) - VIEW_H - vy);
+    int below = 2 * ((s->kind == MAP ? VIEW_H : dw(0x7B34)) - VIEW_H - vy);
+    // The menu's two resting places show the same part of this as in the original.
+    int shift = s->kind == MENU && W > NORMAL_W ? vx * 3 / 2 - SIDE : vx * 2;
     for (int x = left; x < right; x++) {
-        u32 e = page + mod(vx * 2 + x, 960) * 4;
+        u32 e = page + mod(shift + x, 960) * 4;
         int n = word(e + 2) - 2 * vy;
         u16 at = word(e) + 2 * vy;
         for (int y = 0; y < n && y < VIEW_H; y++) put(x, y, byte(page + (u16)(at + y)));
@@ -290,11 +370,18 @@ static void draw_one(const Scene *s, const Draw *d, int x, int y, int bottom) {
                 if (v) put(x + c, y + i, v);
             }
         break;
+    case BLIT:
+        for (int i = 0; i < d->h; i++)
+            for (int c = 0; c < d->w; c++) {
+                u8 v = byte(d->data + i * 320 + c);
+                if (v) put(x + c, y + i, v);
+            }
+        break;
     case GLYPH:
         for (int i = 0; i < d->h; i++)
             for (int c = 0; c < d->w; c++) {
                 u8 v = byte(d->data + i * 320 + c);
-                if (v) put(x + c, y + i, s->map[d->map][v]);
+                if (v) put(x + c, y + i, s->map[d->map][v & 15]);
             }
         break;
     }
@@ -309,10 +396,12 @@ void scene_draw(u8 *out, int width, double now) {
     double t = cfg.fps == 23 || !s->moved ? 1 : (now - s->time) / FRAME_TIME;
     t = t < 0 ? 0 : t > 1 ? 1 : t;
 
-    int level = dw(0x7B2E), left = 0, right = W;
+    int level = s->width, left = 0, right = W;
     vx = s->moved ? mix(old->camx, s->camx, t) : s->camx;
     vy = s->moved ? mix(old->camy, s->camy, t) : s->camy;
-    if (W > NORMAL_W) {
+    int menu = s->kind == MENU && W > NORMAL_W;
+    if (menu) vx = vx * WIDE_W / NORMAL_W;
+    else if (W > NORMAL_W && !(s->kind == MAP && level < W)) {
         vx -= (W - NORMAL_W) / 2;
         if (vx > level - W) vx = level - W;
         if (vx < 0) vx = 0;
@@ -322,8 +411,10 @@ void scene_draw(u8 *out, int width, double now) {
             right = left + level;
         }
     }
+    else if (W > NORMAL_W) vx -= SIDE;              // the last map is one screen; its sides are mirrored
     memset(out, 0, W * VIEW_H);
-    draw_layers(s, left, right);
+    if (menu) draw_menu_layers();
+    else draw_layers(s, left, right);
     if (t < 1) for (int i = 0; i < s->count; i++) if (s->draw[i].kind == PLATFORM) lift_platform(s, &s->draw[i], left, right);
 
     for (int i = 0; i <= s->count; i++) {
@@ -331,13 +422,14 @@ void scene_draw(u8 *out, int width, double now) {
         if (i == s->count) break;
         const Draw *d = &s->draw[i];
         if (d->ui) {
-            int x = d->x, extra = W - NORMAL_W, mid = x + d->w / 2;
+            int x = mix(d->px, d->x, t), y = mix(d->py, d->y, t), extra = W - NORMAL_W, mid = d->x + d->w / 2;
             x += d->ui == 2 ? extra / 2 : mid < NORMAL_W / 2 ? 0 : extra;
-            draw_one(s, d, x, d->y, VIEW_H);
+            draw_one(s, d, x, y, VIEW_H);
             continue;
         }
         if (d->kind == PLATFORM && t >= 1) continue;
         int x = mix(d->px, d->x, t) - vx, y = mix(d->py, d->y, t) - vy;
+        if (menu) menu_place(d, &x, &y);
         draw_one(s, d, x, y, d->clip - vy);
         if (d->period && W > NORMAL_W) {
             int row = d->kind == DUST;
