@@ -24,6 +24,7 @@ void host_idle(void);                                 // show the picture and wa
 
 // Platform side
 void plat_init(const Options *o);
+void plat_ready(void);               // the sound mixer may be called from here on
 double plat_time(void);              // seconds since start
 void plat_pump(void);                // read input, may call host_key
 void plat_present(void);             // called after each finished frame

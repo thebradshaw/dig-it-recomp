@@ -499,9 +499,10 @@ void host_run(const Options *o) {
     mem[0x484] = 24;
 
     audio_init();
+    plat_ready();
     setseg(&S_cs, game_entry[0]);
     setseg(&S_ss, game_entry[2]);
-    setseg(&S_ds, game_entry[2]);
+    setseg(&S_ds, game_entry[4]);
     setseg(&S_es, 0x227);
     R.sp = game_entry[3];
     fuel = FUEL;

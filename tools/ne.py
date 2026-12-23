@@ -25,6 +25,7 @@ class Exe:
         if d[ne:ne + 2] != b'NE':
             raise SystemExit('%s is not a 16-bit protected-mode program' % path)
         self.ip, self.cs, self.sp, self.ss = struct.unpack_from('<4H', d, ne + 0x14)
+        self.ds = u16(ne + 0x0E)            # automatic data segment
         shift, table = u16(ne + 0x32), ne + u16(ne + 0x22)
         self.segs, self.code, self.relocs, self.imports = {}, set(), {}, {}
         for i in range(1, u16(ne + 0x1C) + 1):

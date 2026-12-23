@@ -307,7 +307,7 @@ def main():
         for fn in fns:
             f.write('{0x%x,0x%x,%s},\n' % (SEL(fn[0]), fn[1], t.name(fn)))
         f.write('};\nconst int game_func_count=%d;\n' % len(fns))
-        f.write('const u16 game_entry[4]={0x%x,0x%x,0x%x,0x%x};\n' % (SEL(exe.cs), exe.ip, SEL(exe.ss), exe.sp))
+        f.write('const u16 game_entry[5]={0x%x,0x%x,0x%x,0x%x,0x%x};\n' % (SEL(exe.cs), exe.ip, SEL(exe.ss), exe.sp, SEL(exe.ds)))
         for n, body in exe.segs.items():
             end = len(bytes(body).rstrip(b'\0'))
             f.write('static const u8 seg%d[]={%s};\n' % (n, ','.join(map(str, body[:end])) or '0'))

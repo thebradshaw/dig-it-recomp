@@ -1,6 +1,7 @@
 // Runs the game with no window, on a simulated clock. Used by the tests.
 // Script lines on standard input: "<seconds> down|up <scancode>",
-// "<seconds> shot <file.ppm>" and "<seconds> quit".
+// "<seconds> shot <file.ppm>", "<seconds> poke <offset>=<value>" (a word in the
+// game's data segment) and "<seconds> quit".
 #include "host.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -36,11 +37,12 @@ double plat_time(void) { return now; }
 static void mix(void) {
     while (mixed < now) {
         s16 buf[160];
-        audio_mix(buf, 80);
+        audio_mix(wav ? buf : NULL, 80);
         mixed += 80 / 48000.0;
         if (wav) fwrite(buf, 2, 160, wav);
     }
 }
+void plat_ready(void) {}
 void plat_audio_lock(void) {}
 void plat_audio_unlock(void) {}
 
@@ -50,6 +52,11 @@ void plat_pump(void) {
     while (now >= next_at) {
         if (!strcmp(verb, "quit")) { host_quit(0); next_at = 1e18; return; }
         if (!strcmp(verb, "shot")) shot(arg);
+        else if (!strcmp(verb, "poke")) {
+            char *v;
+            u16 at = strtol(arg, &v, 0);
+            if (*v == '=') w16(sel_base[game_entry[4] >> 3], at, strtol(v + 1, NULL, 0));
+        }
         else { int c = strtol(arg, NULL, 0); host_key(c & 127, c >> 8 == 0xE0, !strcmp(verb, "down")); }
         next_line();
     }

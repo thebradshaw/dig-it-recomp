@@ -101,8 +101,13 @@ void audio_call(void) {
     }
 }
 
-// Called with the audio lock held.
+// Called with the audio lock held. With no buffer, time passes but nothing is
+// generated, which is much faster for tests.
 void audio_mix(s16 *out, int frames) {
+    if (!out) {
+        for (tick_phase += (double)MUSIC_HZ * frames / RATE; tick_phase >= 1; tick_phase -= 1) music_tick();
+        return;
+    }
     for (; frames--; out += 2) {
         tick_phase += (double)MUSIC_HZ / RATE;
         if (tick_phase >= 1) { tick_phase -= 1; music_tick(); }

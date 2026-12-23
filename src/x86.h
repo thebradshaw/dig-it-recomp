@@ -139,4 +139,4 @@ extern const GameFunc game_funcs[];
 extern const int game_func_count;
 extern const GameSeg game_segs[];
 extern const int game_seg_count;
-extern const u16 game_entry[4];   // cs, ip, ss, sp
+extern const u16 game_entry[5];   // cs, ip, ss, sp, ds
