@@ -9,7 +9,6 @@
 #include <direct.h>
 #define mkdir(p, m) _mkdir(p)
 #else
-#include <dirent.h>
 #include <sys/stat.h>
 #endif
 
@@ -80,6 +79,7 @@ static void release(u16 sel) {
 // ---- Control flow ----------------------------------------------------------
 
 void host_quit(int code) { quitting = 1; quit_code = code; }
+const char *host_data_dir(void) { return opt.data_dir; }
 int host_quitting(void) { return quitting; }
 
 void bad_code(int seg, int off) { fatal("Untranslated code reached at %d:%04x", seg, off); }
@@ -220,7 +220,7 @@ static void present(void) {
 }
 
 // Called when the game is waiting for time to pass.
-static void idle(void) {
+void host_idle(void) {
     present();
     plat_wait((ticks() + 1.001) / TICK_HZ);
     service();
@@ -267,33 +267,11 @@ void port_out16(u16 p, u16 v) { port_out8(p, v); port_out8(p + 1, v >> 8); }
 
 // ---- Files -----------------------------------------------------------------
 
-static FILE *files[32];
+// A handle is either a file in the save folder or one of the game's own files.
+typedef struct { FILE *f; const GameFile *g; u32 pos; } File;
+static File files[32];
 
-static int find_file(const char *dir, const char *name, char *out, size_t n) {
-    snprintf(out, n, "%s/%s", dir, name);
-    FILE *f = fopen(out, "rb");
-    if (f) { fclose(f); return 1; }
-#ifndef _WIN32                          // DOS file names ignore case
-    DIR *d = opendir(dir);
-    if (!d) return 0;
-    struct dirent *e;
-    int ok = 0;
-    while (!ok && (e = readdir(d))) {
-        const char *a = e->d_name, *b = name;
-        while (*a && toupper((u8)*a) == toupper((u8)*b)) a++, b++;
-        if (!*a && !*b) { snprintf(out, n, "%s/%s", dir, e->d_name); ok = 1; }
-    }
-    closedir(d);
-    return ok;
-#else
-    return 0;
-#endif
-}
-
-const char *data_path(const char *name) {
-    static char p[1024];
-    return find_file(opt.data_dir, name, p, sizeof p) ? p : NULL;
-}
+static int in_use(int h) { return h < 32 && (files[h].f || files[h].g); }
 
 // The game writes to C:\DIGIT. Only the last part of any path is used, so
 // nothing outside the save and data folders can be touched.
@@ -312,24 +290,27 @@ static void dos_error(int code) { R.ax = code; cf = 1; }
 static void dos_open(int create) {
     char name[64], path[1024];
     dos_name(S_ds.base, R.dx, name, sizeof name);
+    if (!name[0]) { dos_error(2); return; }
     int h = 5;
-    while (h < 32 && files[h]) h++;
+    while (in_use(h)) h++;
     if (h == 32) { dos_error(4); return; }
     if (create) {
         if (!find_file(opt.save_dir, name, path, sizeof path)) snprintf(path, sizeof path, "%s/%s", opt.save_dir, name);
-        files[h] = fopen(path, "wb+");
+        files[h].f = fopen(path, "wb+");
     } else if (find_file(opt.save_dir, name, path, sizeof path)) {
-        files[h] = fopen(path, (R.al & 3) ? "rb+" : "rb");
-    } else if (find_file(opt.data_dir, name, path, sizeof path)) {
-        files[h] = fopen(path, "rb");
+        files[h].f = fopen(path, (R.al & 3) ? "rb+" : "rb");
+    } else {
+        files[h].g = data_open(opt.data_dir, name);
+        files[h].pos = 0;
     }
-    if (!name[0] || !files[h]) { dos_error(2); return; }
+    if (!in_use(h)) { dos_error(2); return; }
     R.ax = h;
     cf = 0;
 }
 
 static void int21(void) {
-    FILE *f = R.bx < 32 ? files[R.bx] : NULL;
+    FILE *f = R.bx < 32 ? files[R.bx].f : NULL;
+    const GameFile *g = R.bx < 32 ? files[R.bx].g : NULL;
     cf = 0;
     switch (R.ah) {
     case 0x09: for (u16 o = R.dx; r8(S_ds.base, o) != '$'; o++) fputc(r8(S_ds.base, o), stderr); break;
@@ -349,8 +330,16 @@ static void int21(void) {
     case 0x39: case 0x3A: case 0x3B: break;
     case 0x3C: dos_open(1); break;
     case 0x3D: dos_open(0); break;
-    case 0x3E: if (f) { fclose(f); files[R.bx] = NULL; } break;
+    case 0x3E: if (f) fclose(f); if (f || g) files[R.bx] = (File){0}; break;
     case 0x3F: {
+        if (g) {
+            u32 *p = &files[R.bx].pos, n = *p < g->size ? g->size - *p : 0;
+            if (n > R.cx) n = R.cx;
+            for (u32 i = 0; i < n; i++) w8(S_ds.base, R.dx + i, g->data[*p + i]);
+            *p += n;
+            R.ax = n;
+            break;
+        }
         if (!f) { if (R.bx < 5) R.ax = 0; else dos_error(6); break; }
         u16 n = 0;
         for (int c; n < R.cx && (c = fgetc(f)) != EOF; n++) w8(S_ds.base, R.dx + n, c);
@@ -366,6 +355,13 @@ static void int21(void) {
         R.ax = R.cx;
         break;
     case 0x42: {
+        if (g) {
+            u32 p = (R.al == 0 ? 0 : R.al == 1 ? files[R.bx].pos : g->size) + ((u32)R.cx << 16 | R.dx);
+            files[R.bx].pos = p;
+            R.ax = p;
+            R.dx = p >> 16;
+            break;
+        }
         if (!f) { dos_error(6); break; }
         fseek(f, (s32)((u32)R.cx << 16 | R.dx), R.al == 0 ? SEEK_SET : R.al == 1 ? SEEK_CUR : SEEK_END);
         u32 p = ftell(f);
@@ -403,7 +399,7 @@ static void driver_call(void) {
         polled[c] = 0xFFFF;
     } else if (R.si == 1) {
         u16 v = (u16)ticks() - counters_at[c];
-        if (v == polled[c]) { idle(); v = (u16)ticks() - counters_at[c]; }
+        if (v == polled[c]) { host_idle(); v = (u16)ticks() - counters_at[c]; }
         polled[c] = v;
         R.ax = v;
     } else {
@@ -492,7 +488,7 @@ void host_run(const Options *o) {
     define(0x21F, 0xB8000, 0x8000);
     define(0x227, 0x1000, 0x100);                         // program segment prefix
     define(0x22F, 0x2000, 0x100);                         // environment
-    memcpy(mem + 0x2000, "\0\0\1\0C:\\DIGIT\\MAIN.EXE", 23);
+    memcpy(mem + 0x2000, "\0\0\1\0C:\\DIGIT\\MAIN.EXE", 22);
     mem[0x102C] = 0x2F; mem[0x102D] = 0x02;
     memcpy(mem + 0x1080, "\5 *<:)\r", 7);                 // what DIGIT.EXE passed to MAIN.EXE
 
@@ -513,5 +509,5 @@ void host_run(const Options *o) {
         dispatch(game_entry[0], game_entry[1]);
     }
     show_text();
-    for (int i = 0; i < 32; i++) if (files[i]) { fclose(files[i]); files[i] = NULL; }
+    for (int i = 0; i < 32; i++) if (files[i].f) fclose(files[i].f);
 }

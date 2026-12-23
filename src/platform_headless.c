@@ -6,7 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-static double now, next_at = -1;
+static double now, next_at = -1, mixed;
+static FILE *wav;                       // raw 48 kHz stereo sound, if asked for
 static char verb[16], arg[256];
 
 static void next_line(void) {
@@ -31,8 +32,21 @@ static void shot(const char *path) {
 
 void plat_init(const Options *o) { (void)o; next_line(); }
 double plat_time(void) { return now; }
+
+static void mix(void) {
+    while (mixed < now) {
+        s16 buf[160];
+        audio_mix(buf, 80);
+        mixed += 80 / 48000.0;
+        if (wav) fwrite(buf, 2, 160, wav);
+    }
+}
+void plat_audio_lock(void) {}
+void plat_audio_unlock(void) {}
+
 void plat_pump(void) {
     now += 1e-3;
+    mix();
     while (now >= next_at) {
         if (!strcmp(verb, "quit")) { host_quit(0); next_at = 1e18; return; }
         if (!strcmp(verb, "shot")) shot(arg);
@@ -53,10 +67,12 @@ void fatal(const char *fmt, ...) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "usage: %s DATA_DIR SAVE_DIR < script\n", argv[0]); return 2; }
+    if (argc < 3) { fprintf(stderr, "usage: %s DATA_DIR SAVE_DIR [SOUND.raw] < script\n", argv[0]); return 2; }
     Options o = {argv[1], argv[2], argc, argv};
+    if (argc > 3) wav = fopen(argv[3], "wb");
     plat_init(&o);
     host_run(&o);
     fprintf(stderr, "exit after %.2f simulated seconds\n", now);
+    if (wav) fclose(wav);
     return 0;
 }
