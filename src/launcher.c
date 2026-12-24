@@ -313,6 +313,89 @@ static void use_folder(const char *dir) {
     backdrop_load(renderer);
 }
 
+static void start_using(const char *dir) {
+    SDL_strlcpy(cfg.game_dir, dir, sizeof cfg.game_dir);
+    settings_save();
+    use_folder(dir);
+    say(0, "Dig It! is ready to play.");
+}
+
+static int unpack_game(const char *zip) {
+    char dir[1024];
+    SDL_snprintf(dir, sizeof dir, "%s/game", save_dir);
+    SDL_CreateDirectory(dir);
+    if (!zip_import(zip, dir)) return 0;
+    start_using(dir);
+    return 1;
+}
+
+// "Get the game" opens a download page in the browser. The launcher then keeps
+// an eye on the Downloads folder and unpacks the game's ZIP when it arrives.
+#define GAME_PAGE "https://www.myabandonware.com/download/m1bj-dig-it"
+enum { WATCH_FOR = 30 * 60 };           // seconds
+static double watch_until, watch_next;
+static SDL_Time watch_from;             // only files at least this new
+
+static int downloads(char *out, size_t n) {
+    const char *dir = SDL_GetUserFolder(SDL_FOLDER_DOWNLOADS), *home = dir ? NULL : SDL_GetUserFolder(SDL_FOLDER_HOME);
+    if (!dir && !home) return 0;
+    SDL_snprintf(out, n, "%s%s", dir ? dir : home, dir ? "" : "Downloads");
+    SDL_PathInfo info;
+    return SDL_GetPathInfo(out, &info) && info.type == SDL_PATHTYPE_DIRECTORY;
+}
+
+// Tries each .zip once it has stopped growing, and again only if it changes.
+static int look_for_zip(const char *dir) {
+    static struct { char name[256]; SDL_Time time; Uint64 size; int tried; } known[64];
+    static int at;
+    int count = 0, found = 0;
+    char **names = SDL_GlobDirectory(dir, "*.zip", SDL_GLOB_CASEINSENSITIVE, &count);
+    for (int i = 0; names && i < count && !found; i++) {
+        char path[1300];
+        SDL_PathInfo info;
+        SDL_snprintf(path, sizeof path, "%s/%s", dir, names[i]);
+        if (SDL_strpbrk(names[i], "/\\") || !SDL_GetPathInfo(path, &info) || info.type != SDL_PATHTYPE_FILE || info.modify_time < watch_from || info.size < 1 << 20) continue;
+        int k = 0;
+        while (k < 64 && SDL_strcmp(known[k].name, names[i])) k++;
+        if (k == 64) {
+            k = at++ % 64;
+            SDL_strlcpy(known[k].name, names[i], sizeof known[k].name);
+            known[k].size = 0;
+        }
+        if (known[k].size != info.size || known[k].time != info.modify_time) {      // new, or still growing
+            known[k].size = info.size;
+            known[k].time = info.modify_time;
+            known[k].tried = 0;
+        } else if (!known[k].tried) {
+            known[k].tried = 1;
+            found = unpack_game(path);
+        }
+    }
+    SDL_free(names);
+    return found;
+}
+
+static void get_game(void) {
+    char dir[1024];
+    if (!SDL_OpenURL(GAME_PAGE)) { say(1, "The browser did not open. Get the ZIP yourself, then drag it onto this window."); return; }
+    if (!downloads(dir, sizeof dir)) { say(0, "Download the ZIP in your browser, then choose it here."); return; }
+    SDL_GetCurrentTime(&watch_from);
+    watch_from -= SDL_SECONDS_TO_NS(5);
+    watch_until = now + WATCH_FOR;
+    watch_next = 0;
+    say(0, "Start the download in your browser. The game is set up here when it arrives.");
+}
+
+static void watch(void) {
+    char dir[1024];
+    if (now >= watch_until || now < watch_next) return;
+    watch_next = now + 1;
+    if (ready || (downloads(dir, sizeof dir) && look_for_zip(dir))) {
+        watch_until = 0;
+        if (ready) SDL_RaiseWindow(window);
+    }
+}
+
 // A folder with the files, a .zip with them, or one of the files.
 static void take_files(const char *path) {
     char dir[1024];
@@ -321,28 +404,28 @@ static void take_files(const char *path) {
     if (!SDL_strcmp(path, "?")) { say(1, "The file window did not open. Drag the ZIP or the folder onto this window instead."); return; }
     if (!SDL_GetPathInfo(path, &info)) { say(1, "That could not be opened."); return; }
     if (info.type != SDL_PATHTYPE_DIRECTORY && n > 4 && !SDL_strcasecmp(path + n - 4, ".zip")) {
-        SDL_snprintf(dir, sizeof dir, "%s/game", save_dir);
-        SDL_CreateDirectory(dir);
-        if (!zip_import(path, dir)) { say(1, "That ZIP does not hold a complete copy of Dig It!, or it is damaged."); return; }
-    } else {
-        SDL_strlcpy(dir, path, sizeof dir);
-        if (info.type != SDL_PATHTYPE_DIRECTORY) for (n = SDL_strlen(dir); n && dir[n - 1] != '/' && dir[n - 1] != '\\';) dir[--n] = 0;
-        if (!has_game(dir)) { say(1, "That folder does not have all six Dig It! files."); return; }
+        if (!unpack_game(path)) say(1, "That ZIP does not hold a complete copy of Dig It!, or it is damaged.");
+        return;
     }
-    SDL_strlcpy(cfg.game_dir, dir, sizeof cfg.game_dir);
-    settings_save();
-    use_folder(dir);
-    say(0, "Dig It! is ready to play.");
+    SDL_strlcpy(dir, path, sizeof dir);
+    if (info.type != SDL_PATHTYPE_DIRECTORY) for (n = SDL_strlen(dir); n && dir[n - 1] != '/' && dir[n - 1] != '\\';) dir[--n] = 0;
+    if (!has_game(dir)) { say(1, "That folder does not have all six Dig It! files."); return; }
+    start_using(dir);
 }
 
 static void draw_files(Box in) {
     float y = in.y;
-    y += ui_paragraph(16, in.x, y, in.w, quiet, "This program needs the files of the original 1996 game. Choose the folder or the ZIP that holds them, or drag either onto this window. They are only read, never changed.") + 20;
-    if (button(W_PAGE, GEOMETRY(in.x, y, 190, 48), "Choose a ZIP", !ready)) {
+    y += ui_paragraph(16, in.x, y, in.w, quiet, "This program needs the files of the original 1996 game. The first button opens a download page, and the game is set up here when its ZIP arrives. You can also choose your own ZIP or folder, or drag it onto this window.") + 20;
+    float x = in.x;
+    if (!ready) {
+        if (button(W_PAGE + 3, GEOMETRY(x, y, 190, 48), "Get the game", 1)) get_game();
+        x += 204;
+    }
+    if (button(W_PAGE, GEOMETRY(x, y, 190, 48), "Choose a ZIP", 0)) {
         static const SDL_DialogFileFilter zips[] = {{"ZIP files", "zip"}, {"All files", "*"}};
         SDL_ShowOpenFileDialog(picked, NULL, window, zips, 2, NULL, false);
     }
-    if (button(W_PAGE + 1, GEOMETRY(in.x + 204, y, 190, 48), "Choose a folder", 0)) SDL_ShowOpenFolderDialog(picked, NULL, window, NULL, false);
+    if (button(W_PAGE + 1, GEOMETRY(x + 204, y, 190, 48), "Choose a folder", 0)) SDL_ShowOpenFolderDialog(picked, NULL, window, NULL, false);
     y += 72;
     if (message[0]) {
         Box b = {in.x, y, in.w, 44};
@@ -548,6 +631,7 @@ int launcher_run(SDL_Window *w, SDL_Renderer *r, const char *save) {
         answer[0] = 0;
         SDL_UnlockMutex(answer_lock);
         if (path[0]) take_files(path);
+        watch();
         keep_playing();
         draw();
         next = SDL_max(next + 1 / 125., now);           // in case the display does not set the pace

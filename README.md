@@ -17,7 +17,7 @@ For Windows, from Linux with MinGW installed, add `-DCMAKE_TOOLCHAIN_FILE=cmake-
 
 ## Play
 
-Start `digit`. The launcher asks for the original files the first time: choose a ZIP or a folder that holds `DIGIT0.XRS` to `DIGIT4.XRS` and `DIGITX.XRS`, or drag it onto the window. A folder named `game` next to the program is found by itself.
+Start `digit`. The launcher asks for the original files the first time. **Get the game** opens a download page in the browser, then watches the Downloads folder for half an hour and unpacks the game's ZIP when it arrives. Or choose a ZIP or a folder that holds `DIGIT0.XRS` to `DIGIT4.XRS` and `DIGITX.XRS`, or drag it onto the window. A folder named `game` next to the program is found by itself.
 
 The launcher has every option, the keyboard and gamepad controls and the soundtrack. Quitting the game comes back to it.
 
