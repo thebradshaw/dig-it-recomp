@@ -69,6 +69,8 @@ int jump_skidding(void);
 int jump_released(void);
 void jump_off_ledge(void);
 int jump_late(void);
+void keys_read(void);
+void keys_used(void);
 int rope_grab(void);
 int rope_jump(void);
 int fire_again(void);

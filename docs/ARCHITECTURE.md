@@ -13,7 +13,7 @@ Add `(segment, offset)` to `HOOKS` in `tools/config.py` and write `void hook_<se
 ## Changing part of a function
 `PATCHES` in `tools/config.py` puts a line of C in front of one instruction. It can read the registers and jump to another instruction of the same function. The build stops if a patch is never reached, so a wrong address can't go unnoticed.
 
-`src/play.c` holds the changes to how the game plays: the jump, ropes, autofire, autosave and the Setup menu. Each one follows a setting in `cfg` (`src/settings.c`).
+`src/play.c` holds the changes to how the game plays: the jump, ropes, autofire, keys held from one screen to the next, autosave and the Setup menu. Each one follows a setting in `cfg` (`src/settings.c`).
 
 ## Gameplay picture
 The original draws a 320x200 picture about 23 times a second. Patches note down what goes into each picture, and `src/scene.c` draws the same things again: wider, and at any moment between two of the game's frames.

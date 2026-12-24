@@ -425,7 +425,8 @@ void scene_draw(u8 *out, int width, double now) {
         if (i == s->count) break;
         const Draw *d = &s->draw[i];
         if (d->ui) {
-            int x = mix(d->px, d->x, t), y = mix(d->py, d->y, t), extra = W - NORMAL_W, mid = d->x + d->w / 2;
+            int x = mix(d->px, d->x, t), y = mix(d->py, d->y, t), extra = right - left - NORMAL_W, mid = d->x + d->w / 2;
+            x += left;                              // a narrow level has its own edges
             x += d->ui == 2 ? extra / 2 : mid < NORMAL_W / 2 ? 0 : extra;
             draw_one(s, d, x, y, VIEW_H);
             continue;

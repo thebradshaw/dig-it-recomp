@@ -88,6 +88,29 @@ static u16 last_shot;
 void fired(void) { last_shot = get(FRAME); }
 int fire_again(void) { return cfg.autofire && (u16)(get(FRAME) - last_shot) >= AUTOFIRE_FRAMES; }
 
+// After a choice in a menu or on the map, the original waits until its key is
+// let go, or the next screen would take it for another choice. Now the next
+// screen opens at once, and menus don't see the key until it is pressed again.
+// Levels do: the player can come in shooting.
+enum { FIRST_KEY = 0x78FF, BUTTONS = 4, KEYS = 6, ANY_BUTTON = 0x7906 };    // four buttons, Enter, Esc
+static int used;            // a bit for each key
+
+void keys_read(void) {      // the game just read the keyboard
+    int any = 0;
+    for (int i = 0; i < KEYS; i++) {
+        if (!held(FIRST_KEY + i)) used &= ~(1 << i);
+        else if (!(used >> i & 1)) any |= i < BUTTONS;
+        else if (i >= BUTTONS) w8(DS, FIRST_KEY + i, 0);
+    }
+    w8(DS, ANY_BUTTON, any ? 0xFF : 0);
+}
+
+void keys_used(void) {
+    for (int i = 0; i < KEYS; i++) if (held(FIRST_KEY + i)) used |= 1 << i;
+    for (int i = BUTTONS; i < KEYS; i++) w8(DS, FIRST_KEY + i, 0);
+    w8(DS, ANY_BUTTON, 0);
+}
+
 // Copies the game in progress to its slot, as "Save game" does. The caller
 // then has the game write its settings file. State 62h is a finished level;
 // 12A4h is set when the game is over.
