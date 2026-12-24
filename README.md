@@ -28,6 +28,7 @@ The launcher has every option, the keyboard and gamepad controls and the soundtr
 | CRT screen | F7 | Curved glass, scan lines, glow |
 | Full screen | F11 or Alt+Enter | |
 | Country jump | F8 | Jumps at once instead of after a crouch. Let go early for a short hop, and jump just after leaving a ledge |
+| Autofire | F9 | Keeps shooting while the button is held, a little slower than the rapid fire found in the game |
 | Autosave | F4 | After each finished level |
 | Skip cutscenes | F3 | The menu's Intro still plays them |
 | Cleaner sound | F2 | Less hiss, no clicks |

@@ -32,7 +32,12 @@ PATCHES = {
     (2, 0x0B87): 'scene_begin(MAP);',                           # the map of a world
     (2, 0x0E3D): 'scene_end();',
     # Sides of full-screen pictures in the wide view.
-    (1, 0x285B): 'host_sides(40,1);',                           # the animated title starts
+    # The animated title. In the wide view it starts earlier and ends later than
+    # the movie, so that its creatures can cross all of it.
+    (1, 0x285B): 'host_title();',
+    (1, 0x2877): 'w16(S_ss.base,(u16)(R.bp-2),(u16)title_first());',
+    (1, 0x2896): '{int n=(s16)r16(S_ss.base,(u16)(R.bp-2));host_title_frame(n);if(!title_inside(n))goto L289b;}',
+    (1, 0x28BB): 'if((s16)r16(S_ss.base,(u16)(R.bp-2))<title_last())goto L2879;goto L28c2;',
     (2, 0x15EA): 'host_still(0x15);',                           # a story picture without its text
     (3, 0xAC92): 'scene_end();',                                # the frame is drawn, now the game waits
     (3, 0xAE3B): 'scene_end();',
@@ -68,14 +73,20 @@ PATCHES = {
     (3, 0x6E06): 'if(jump_skidding()){push16(0x6ea4);f_3_68c8();goto L6ea4;}',
     (3, 0x6FBB): 'jump_off_ledge();',
     (3, 0x6AFB): 'if(jump_late()){push16(0x6c17);f_3_68c8();goto L6c17;}',
+    # Autofire: shoot again while the button is held.
+    (3, 0x563A): 'if(fire_again())goto L565b;',
+    (3, 0x56DA): 'fired();',
     # Cutscenes: the story before a new game (the menu's Intro still shows it),
     # the ones between worlds, and the company logo at the start.
     (1, 0x27C7): 'if(cfg.skip_cutscenes)goto L27ca;',
     (3, 0xDAFF): 'if(cfg.skip_cutscenes){R.sp+=14;goto Ldb04;}',
-    (3, 0xDFA1): 'if(cfg.skip_cutscenes&&r16(S_ss.base,R.sp)==0x2819){R_ip=pop16();R_cs=pop16();R.sp+=8;return;}host_sides(22,0);',
+    (3, 0xDFA1): 'if(cfg.skip_cutscenes&&r16(S_ss.base,R.sp)==0x2819){R_ip=pop16();R_cs=pop16();R.sp+=8;return;}if(r16(S_ss.base,R.sp)==0x2819)host_logo();else host_sides(22);',
     # Back to the map after a finished level.
     (2, 0x00AA): 'if(!R.ax&&game_started())R.ax=1;',
     (3, 0xDDBE): 'if(autosave_now())f_2_00ce();',
+
+    (4, 0x03B3): 'host_wait(10);goto L03ba;',                    # one step of fading in
+    (4, 0x03DB): 'host_wait(10);goto L03e2;',                    # and out
 
     # Collectables outside the original view are skipped; widen that to what 16:9 can show.
     (3, 0x17E0): _WIDE + '{w16(S_ss.base,(u16)(R.bp-2),r16(S_ss.base,(u16)(R.bp-2))-107);w16(S_ss.base,(u16)(R.bp-6),R.ax+107);}',

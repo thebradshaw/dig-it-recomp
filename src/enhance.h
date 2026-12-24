@@ -11,6 +11,7 @@ typedef struct {
     int crt;               // look of an old monitor
     int fullscreen;
     int jump;              // 1 = Donkey Kong Country-style jump
+    int autofire;          // keep shooting while the button is held
     int skip_cutscenes;
     int autosave;
     char game_dir[1024];   // the player's game files, empty = the folder next to the program
@@ -38,8 +39,21 @@ void scene_hud(int on);
 void scene_layers(int parallax);
 void scene_front(int page);
 void scene_blit(void);
-void host_sides(int fold, int keep);     // how the next pictures' sides are filled, see fill_sides
+void host_sides(int fold);               // how the next pictures' sides are filled, see fill_sides
 void host_still(int page);
+void host_wait(int ms);
+void host_logo(void);
+void host_title(void);
+void host_title_frame(int n);
+// title.c
+enum { EARLY = 100 };                    // a frame before any creature is in view
+int logo_open(void);                     // these get ready; 0 if the pictures are missing
+int title_open(void);
+int title_first(void);
+int title_last(void);
+int title_inside(int frame);             // is this frame in the original movie?
+void logo_draw(u8 *out);                 // WIDE_W x 200 colour numbers
+void title_draw(u8 *out, int width, double time);
 void scene_sprite(int kind);
 void scene_seen(void);
 void scene_platform(void);
@@ -54,6 +68,8 @@ int jump_skidding(void);
 int jump_released(void);
 void jump_off_ledge(void);
 int jump_late(void);
+int fire_again(void);
+void fired(void);
 int autosave_now(void);
 int game_started(void);
 void setup_picture(void);

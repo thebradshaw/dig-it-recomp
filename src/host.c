@@ -112,15 +112,23 @@ static u8 seq[8] = {0, 0, 15, 0, 14}, gc[16], crtc[32];
 static u8 seq_i, gc_i, crtc_i;
 static int dac_w, dac_r, dirty = 1;
 
+// What a picture's sides show in the wide view: the picture itself, folded over
+// (see fill_sides), or what title.c paints for the company logo and the title.
+enum { FOLDED, LOGO, TITLE };
 enum { FOLD = 14 };
-static int side_fold = FOLD, next_fold = FOLD, backdrop, seam = 20;    // see fill_sides
-void host_sides(int fold, int keep) { side_fold = next_fold = fold; backdrop = keep; }
+static int side_fold = FOLD, next_fold = FOLD, sides, next_sides, backdrop;
+static int movie_frame;                 // of the title
+void host_sides(int fold) { side_fold = next_fold = fold; }
+void host_logo(void) { if (logo_open()) next_sides = LOGO; }
+void host_title(void) { if (title_open()) { sides = TITLE; movie_frame = -EARLY; } }
+void host_title_frame(int n) { movie_frame = n; }
 
 static void set_mode13(void) {
     memset(planes, 0, sizeof planes);
     scene_leave();
     side_fold = next_fold;
-    seam = 20;
+    sides = next_sides;
+    next_sides = FOLDED;
     next_fold = FOLD;
     backdrop = 0;
     memset(crtc, 0, sizeof crtc);
@@ -148,12 +156,12 @@ void vga_write(u16 a, u8 v) {
 
 // What the window shows: colour numbers and palette, copied when the game waits.
 static u8 shown[NORMAL_W * VIEW_H], still[NORMAL_W * VIEW_H], shown_dac[768], old_dac[768];
-static double dac_time;
+static double dac_time, movie_time;
+static int shown_sides, shown_movie;
 
 void host_still(int page) {
     memcpy(still, mem + sel_base[r16(sel_base[game_entry[4] >> 3], 0x7A60 + page * 2) >> 3], sizeof still);
-    backdrop = 2;
-    seam = 8;
+    backdrop = 1;
 }
 
 static void present(void) {
@@ -168,9 +176,16 @@ static void present(void) {
         for (int x = 0; x < NORMAL_W; x++)
             *q++ = chained ? planes[x & 3][(y * 320 + x) & 0xFFFC] : planes[x & 3][(u16)(row + x / 4)];
     }
-    if (backdrop == 1) { memcpy(still, shown, sizeof shown); backdrop = 2; }
+    shown_sides = sides;
+    if (shown_movie != movie_frame) { shown_movie = movie_frame; movie_time = plat_time(); }
     if (memcmp(shown_dac, dac, sizeof dac)) {
-        memcpy(old_dac, shown_dac, sizeof dac);
+        // Only the small steps of a fade are smoothed. A bigger change belongs to
+        // another picture, which must not show in the colours of the one before.
+        // Black is black at once, too: the next picture may already be there.
+        int step = 0, lit = 0;
+        for (int i = 0; i < 768; i++) lit |= dac[i];
+        for (int i = 0; i < 768; i++) if (abs(dac[i] - shown_dac[i]) > step) step = abs(dac[i] - shown_dac[i]);
+        memcpy(old_dac, lit && step <= 12 ? shown_dac : dac, sizeof dac);
         memcpy(shown_dac, dac, sizeof dac);
         dac_time = plat_time();
     }
@@ -179,12 +194,11 @@ static void present(void) {
 
 // Fills the sides of a 4:3 picture for the wide view: the picture turned around,
 // getting darker outwards. Only its outer side_fold columns are used, over and
-// over, so that no lettering shows up there. An animated title (backdrop 1, then
-// 2 once kept) uses its first, empty picture, and a story picture the one without
-// its text; what differs from that fades in and out near the seam.
+// over, so that no lettering shows up there. A story picture uses the one without
+// its text (backdrop); what differs from that fades in and out near the seam.
 static void fill_sides(u32 *out, const u32 *pal) {
-    enum { SIDE = (WIDE_W - NORMAL_W) / 2, RIM = 2 };       // many pictures have a black rim
-    const u8 *from = backdrop == 2 ? still : shown;
+    enum { SIDE = (WIDE_W - NORMAL_W) / 2, RIM = 2, SEAM = 8 };       // many pictures have a black rim
+    const u8 *from = backdrop ? still : shown;
     for (int y = 0; y < VIEW_H; y++)
         for (int i = 0; i < WIDE_W; i++) {
             int x = i - SIDE, m = x;
@@ -196,8 +210,8 @@ static void fill_sides(u32 *out, const u32 *pal) {
             }
             int in = x < NORMAL_W - 1 - x ? x : NORMAL_W - 1 - x;               // from its nearest edge
             u32 c = pal[from[y * NORMAL_W + m]], keep = 256 - away * 150 / SIDE;
-            if (!away && (backdrop != 2 || in >= seam)) { out[y * WIDE_W + i] = pal[shown[y * NORMAL_W + x]]; continue; }
-            u32 d = away ? 0 : pal[shown[y * NORMAL_W + x]], share = away ? 0 : in * 256 / seam, mixed = 0xFF;
+            if (!away && (!backdrop || in >= SEAM)) { out[y * WIDE_W + i] = pal[shown[y * NORMAL_W + x]]; continue; }
+            u32 d = away ? 0 : pal[shown[y * NORMAL_W + x]], share = away ? 0 : in * 256 / SEAM, mixed = 0xFF;
             for (int k = 16; k >= 0; k -= 8)
                 mixed = mixed << 8 | (((c >> k & 255) * keep >> 8) * (256 - share) + (d >> k & 255) * share) >> 8;
             out[y * WIDE_W + i] = mixed;
@@ -219,6 +233,14 @@ int host_picture(u32 *out) {
     }
     int w = cfg.wide ? WIDE_W : NORMAL_W, ready = scene_ready();
     if (ready) scene_draw(px, w, now);
+    else if (shown_sides == TITLE) {
+        double part = cfg.fps == 23 ? 0 : (now - movie_time) * TICK_HZ / 7;     // a frame of it takes 7 ticks
+        title_draw(px, w, shown_movie + (part < 0 ? 0 : part > 1 ? 1 : part));
+        ready = 1;
+    } else if (shown_sides == LOGO && cfg.wide) {
+        logo_draw(px);
+        ready = 1;
+    }
     if (!ready && cfg.wide) fill_sides(out, pal);
     else for (int i = 0; i < w * VIEW_H; i++) out[i] = pal[(ready ? px : shown)[i]];
     plat_video_unlock();
@@ -319,6 +341,13 @@ void host_poll(void) { bios_extra++; service(); }
 void host_idle(void) {
     present();
     plat_wait((ticks() + 1.001) / TICK_HZ);
+    service();
+}
+
+// The original timed its fades by counting in a loop, far too fast here.
+void host_wait(int ms) {
+    present();
+    plat_wait(plat_time() + ms / 1000.0);
     service();
 }
 

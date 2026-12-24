@@ -134,6 +134,7 @@ static void hot_key(SDL_KeyboardEvent *k) {
     }
     if (k->scancode == SDL_SCANCODE_F7) toggle("CRT look", &cfg.crt);
     if (k->scancode == SDL_SCANCODE_F8) toggle("Country-style jump", &cfg.jump);
+    if (k->scancode == SDL_SCANCODE_F9) toggle("Autofire", &cfg.autofire);
 }
 
 // ---- Picture ----------------------------------------------------------------

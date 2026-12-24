@@ -26,7 +26,7 @@ add_custom_command(
   DEPENDS ${MAIN_EXE} tools/recomp.py tools/config.py tools/ne.py
   COMMENT "Translating MAIN.EXE to C")
 
-add_library(game STATIC ${GEN_SOURCES} src/host.c src/audio.c src/data.c src/music.c src/scene.c src/settings.c src/play.c third_party/nuked/opl3.c)
+add_library(game STATIC ${GEN_SOURCES} src/host.c src/audio.c src/data.c src/music.c src/scene.c src/settings.c src/play.c src/title.c third_party/nuked/opl3.c)
 target_include_directories(game PUBLIC src ${GEN})
 if(NOT MSVC)
   target_compile_options(game PRIVATE -fwrapv -fno-strict-aliasing -w)
@@ -54,8 +54,8 @@ if(NOT HEADLESS_ONLY)
   set(FONTS ${CMAKE_SOURCE_DIR}/third_party/fonts)
   add_custom_command(
     OUTPUT ${GEN}/fonts.c
-    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed.py ${GEN}/fonts.c font_body=${FONTS}/Nunito.ttf font_title=${FONTS}/LilitaOne.ttf icon_png=${CMAKE_SOURCE_DIR}/res/icon.png
-    DEPENDS tools/embed.py res/icon.png ${FONTS}/Nunito.ttf ${FONTS}/LilitaOne.ttf ${GEN}/game.h)
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed.py ${GEN}/fonts.c font_body=${FONTS}/Nunito.ttf font_title=${FONTS}/LilitaOne.ttf icon_png=${CMAKE_SOURCE_DIR}/res/icon.png logo_png=${CMAKE_SOURCE_DIR}/res/logo.png
+    DEPENDS tools/embed.py res/icon.png res/logo.png ${FONTS}/Nunito.ttf ${FONTS}/LilitaOne.ttf ${GEN}/game.h)
   add_executable(digit WIN32 src/platform_sdl.c src/launcher.c src/ui.c src/backdrop.c src/zip.c ${GEN}/fonts.c)
   target_include_directories(digit PRIVATE third_party/stb)
   if(WIN32)

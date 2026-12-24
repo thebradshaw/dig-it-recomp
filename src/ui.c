@@ -44,6 +44,7 @@ void ui_begin(SDL_Renderer *renderer) {
     }
 }
 
+void ui_pixels(float *x, float *y) { *x = *x * scale + left; *y = *y * scale + top; }
 void ui_point(float *x, float *y) { *x = (*x - left) / scale; *y = (*y - top) / scale; }
 
 Color ui_mix(Color a, Color b, float t) {

@@ -19,6 +19,7 @@ enum { BODY, TITLE };                                   // typefaces
 void ui_begin(SDL_Renderer *renderer);
 void ui_forget(void);                                   // the graphics device lost its textures
 void ui_point(float *x, float *y);                      // window coordinates to units
+void ui_pixels(float *x, float *y);                     // and back
 float ui_text_width(int face, float size, const char *text);
 void ui_text(int face, float size, float x, float middle, float align, Color c, const char *text);  // align: 0 left, 0.5 centre, 1 right
 float ui_paragraph(float size, float x, float y, float width, Color c, const char *text);           // returns its height
@@ -30,5 +31,4 @@ Color ui_mix(Color a, Color b, float t);
 // backdrop.c: the game's own scenery behind the launcher, from the player's files
 void backdrop_load(SDL_Renderer *renderer);             // again after the game files changed
 void backdrop_draw(SDL_Renderer *renderer, int w, int h, double now);
-int backdrop_logo(SDL_Renderer *renderer, float x, float y, float width);   // pixels; 0 if there is none
 #endif

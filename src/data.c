@@ -98,3 +98,58 @@ u8 *xrs_load(const char *archive, const char *name, u32 *size) {
     }
     return NULL;
 }
+
+enum { PICTURE = 320 * 200 };
+
+// One 320x200 picture of an .MPF or .SPF file, drawn over what is in `pic`. The
+// packing is the original's: see seg4:29FE. Returns where the next one starts.
+static const u8 *unpack(const u8 *s, const u8 *end, u8 *pic) {
+    int at = 0;
+    while (at < PICTURE && end - s >= 34) {
+        int op = *s >> 5, n = *s & 31, big = n << 8 | s[1], from, count;
+        switch (op) {
+        case 0: if (at + n + 1 > PICTURE) return NULL; memcpy(pic + at, s + 1, n + 1); at += n + 1; s += n + 2; break;
+        case 1: at += big + 1; s += 2; break;
+        case 2: at += n + 1; s += 1; break;
+        case 3: if (at + 2 * big > PICTURE) return NULL; for (int i = 0; i < 2 * big; i++) pic[at++] = s[2 + (i & 1)]; s += 4; break;
+        case 4: if (at + big + 1 > PICTURE) return NULL; memset(pic + at, s[2], big + 1); at += big + 1; s += 3; break;
+        case 5: if (at + n + 1 > PICTURE) return NULL; memset(pic + at, s[1], n + 1); at += n + 1; s += 2; break;
+        default:
+            from = op == 6 ? at - big - 1 : s[1] | s[2] << 8;
+            count = op == 6 ? s[2] + 1 : n + 1;
+            s += 3;
+            if (from < 0 || from + count > PICTURE || at + count > PICTURE) return NULL;
+            for (; count >= 4; count -= 4, at += 4, from += 4) { u8 four[4]; memcpy(four, pic + from, 4); memcpy(pic + at, four, 4); }
+            while (count--) pic[at++] = pic[from++];
+        }
+    }
+    return at == PICTURE ? s : NULL;
+}
+
+// Reads the first `count` pictures of a file in DIGIT0.XRS, one after the other,
+// each drawn over the one before. `pal` gets the file's colours.
+u8 *pictures_load(const char *name, int count, u8 *pal) {
+    u32 size;
+    u8 *file = xrs_load("DIGIT0.XRS", name, &size), *all = calloc(count, PICTURE);
+    if (!file || !all || size < 774) goto bad;
+    if (pal) memcpy(pal, file + 4, 768);
+    // The last few packed bytes may be shorter than the longest operation.
+    u8 *more = realloc(file, size + 64);
+    if (!more) goto bad;
+    file = more;
+    memset(file + size, 0, 64);
+    const u8 *s = file + 772;
+    for (int i = 0; i < count; i++) {
+        if (s + 2 > file + size) goto bad;
+        const u8 *next = s + 2 + (s[0] | s[1] << 8);
+        if (i) memcpy(all + i * PICTURE, all + (i - 1) * PICTURE, PICTURE);
+        if (next > file + size || !unpack(s + 2, next + 34, all + i * PICTURE)) goto bad;
+        s = next;
+    }
+    free(file);
+    return all;
+bad:
+    free(file);
+    free(all);
+    return NULL;
+}

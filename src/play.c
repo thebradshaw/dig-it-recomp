@@ -50,6 +50,14 @@ int jump_late(void) {
     return 1;
 }
 
+// The original shoots once for each press, or every third frame with the rapid
+// fire that the player can find. Autofire is slower than that, so that it stays
+// worth finding: about as fast as a quick thumb.
+enum { FRAME = 0x7A5E, AUTOFIRE_FRAMES = 5 };
+static u16 last_shot;
+void fired(void) { last_shot = get(FRAME); }
+int fire_again(void) { return cfg.autofire && (u16)(get(FRAME) - last_shot) >= AUTOFIRE_FRAMES; }
+
 // Copies the game in progress to its slot, as "Save game" does. The caller
 // then has the game write its settings file. State 62h is a finished level;
 // 12A4h is set when the game is over.

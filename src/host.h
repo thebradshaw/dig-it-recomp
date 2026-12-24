@@ -47,4 +47,5 @@ void data_set_dir(const char *dir);
 const char *data_dir(void);
 const GameFile *data_open(const char *name);
 u8 *xrs_load(const char *archive, const char *name, u32 *size);  // copy of a file in an archive, or NULL
+u8 *pictures_load(const char *name, int count, u8 *pal);           // 320x200 pictures from DIGIT0.XRS, or NULL
 int find_file(const char *dir, const char *name, char *out, size_t n);

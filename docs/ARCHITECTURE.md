@@ -13,7 +13,7 @@ Add `(segment, offset)` to `HOOKS` in `tools/config.py` and write `void hook_<se
 ## Changing part of a function
 `PATCHES` in `tools/config.py` puts a line of C in front of one instruction. It can read the registers and jump to another instruction of the same function. The build stops if a patch is never reached, so a wrong address can't go unnoticed.
 
-`src/play.c` holds the changes to how the game plays: the jump, autosave and the Setup menu. Each one follows a setting in `cfg` (`src/settings.c`).
+`src/play.c` holds the changes to how the game plays: the jump, autofire, autosave and the Setup menu. Each one follows a setting in `cfg` (`src/settings.c`).
 
 ## Gameplay picture
 The original draws a 320x200 picture about 23 times a second. Patches note down what goes into each picture, and `src/scene.c` draws the same things again: wider, and at any moment between two of the game's frames.
@@ -28,11 +28,13 @@ In the window, the game runs in its own thread. The main thread handles input an
 
 The menu and the world maps are recorded and drawn the same way (`scene_begin(MENU)` and `scene_begin(MAP)`). The menu's level is only 640 wide with two boards in it, so for the wide view `cave_column` in `src/scene.c` moves the boards apart and continues the cave between and beside them.
 
-Other pictures (logos, story, bonus games) are 4:3. `fill_sides` in `src/host.c` continues them outwards from their own edges. Fades are interpolated between the game's palette steps.
+The company logo and the title are in `src/title.c`. Their walls are lit in the middle and dark at the edges. For the wide view it stretches that light over the whole width and paints more wall: paw prints at the pattern's own distance, or rock put together from pieces of the picture's rock. The title is a movie. Its creatures move evenly and their poses repeat, so `creatures` lists where each one is, `title_open` cuts the poses out of the movie, and `title_draw` places them at any time and any width. In the wide view the movie's counter starts earlier and ends later, so that the first and the last of them can cross the sides too. In 4:3 at the original frame rate the result is the movie, pixel by pixel, except for the last sliver of a few creatures that the movie leaves out as they walk off.
+
+Other pictures (story, bonus games) are 4:3. `fill_sides` in `src/host.c` continues them outwards from their own edges. Fades are interpolated between the game's palette steps, but not when one picture replaces another. The original timed them with a counting loop; `host_wait` takes its place.
 
 ## Launcher
 
-`src/launcher.c` runs in the program's window before the game does. `src/ui.c` draws its text and shapes, `src/backdrop.c` reads the maps and the logo from the player's files, and `src/zip.c` unpacks a ZIP with those files. After the game ends the program starts itself again, because the game's memory can't be reset.
+`src/launcher.c` runs in the program's window before the game does. `src/ui.c` draws its text and shapes, `src/backdrop.c` reads the maps from the player's files, and `src/zip.c` unpacks a ZIP with those files. The logo is this project's own drawing, `res/logo.svg`; `res/logo.png` is that at 1428 pixels wide. After the game ends the program starts itself again, because the game's memory can't be reset.
 
 ## Host
 `src/host.c` stands in for DOS, the DPMI extender, the BIOS and the VGA card.
