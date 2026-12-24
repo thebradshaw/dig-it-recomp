@@ -313,11 +313,15 @@ static void use_folder(const char *dir) {
     backdrop_load(renderer);
 }
 
+static void go(int to);
+
 static void start_using(const char *dir) {
     SDL_strlcpy(cfg.game_dir, dir, sizeof cfg.game_dir);
     settings_save();
     use_folder(dir);
     say(0, "Dig It! is ready to play.");
+    go(OPTIONS);                        // show the player what there is to adjust
+    focus = W_PLAY;
 }
 
 static int unpack_game(const char *zip) {
