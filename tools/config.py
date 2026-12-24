@@ -73,6 +73,11 @@ PATCHES = {
     (3, 0x6E06): 'if(jump_skidding()){push16(0x6ea4);f_3_68c8();goto L6ea4;}',
     (3, 0x6FBB): 'jump_off_ledge();',
     (3, 0x6AFB): 'if(jump_late()){push16(0x6c17);f_3_68c8();goto L6c17;}',
+    # Donkey Kong Country-style ropes: Up takes hold, a press of Jump lets go.
+    (3, 0x6758): 'if(cfg.ropes){if(rope_grab())goto L675f;goto L67d0;}',
+    (3, 0x6C1A): 'if(cfg.ropes){int j=rope_jump();if(j==0)goto L6c3a;if(j==2)goto L6d03;goto L6c21;}',
+    (3, 0x6DB4): 'if(cfg.ropes&&rope_grab()){push16(0x6db4);f_3_674e();if(R.ax)goto L6e02;}',   # standing
+    (3, 0x6F29): 'if(cfg.ropes&&rope_grab()){push16(0x6f29);f_3_674e();if(R.ax)goto L6fbe;}',   # running
     # Autofire: shoot again while the button is held.
     (3, 0x563A): 'if(fire_again())goto L565b;',
     (3, 0x56DA): 'fired();',

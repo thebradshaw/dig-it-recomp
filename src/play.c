@@ -6,16 +6,15 @@
 static u16 get(u16 at) { return r16(DS, at); }
 
 enum { STATE = 0x150A, RISE_STEP = 0x1582, JUMP_USED = 0x1580, JUMP_KEY = 0x7900,
-       FACING = 0x152E, SPEED = 0x1584, LEFT_KEY = 0x78FD, RIGHT_KEY = 0x78FE, POSE = 0x153A };
+       FACING = 0x152E, SPEED = 0x1584, FRAME = 0x7A5E, UP_KEY = 0x78FB,
+        LEFT_KEY = 0x78FD, RIGHT_KEY = 0x78FE, POSE = 0x153A };
 enum { STAND = 0, RISE = 3 };
 
 static int held(u16 key) { return get(key) & 0xFF; }
 
 static int late;            // frames left in which a jump off a ledge still counts
 
-// The original crouches for four frames before it leaves the ground.
-int jump_start(void) {
-    if (!cfg.jump) return 0;
+static void leap(void) {
     int way = held(RIGHT_KEY) ? 1 : held(LEFT_KEY) ? -1 : 0;
     if (way) w16(DS, FACING, (u16)way);
     w16(DS, SPEED, (u16)(way * 6));
@@ -23,7 +22,12 @@ int jump_start(void) {
     w16(DS, JUMP_USED, 0xFFFF);
     w16(DS, 0x1514, get(0x1512));       // the high jump, if the player has it
     w16(DS, STATE, RISE);
-    return 1;
+}
+
+// The original crouches for four frames before it leaves the ground.
+int jump_start(void) {
+    if (cfg.jump) leap();
+    return cfg.jump;
 }
 
 // The three pictures of that crouch show during the first frames of the rise.
@@ -50,10 +54,36 @@ int jump_late(void) {
     return 1;
 }
 
+// In the original the player holds on to a rope only while Jump is held. Here Up
+// takes hold, from the ground too, and a new press of Jump lets go: with a leap
+// if Left or Right is held, else with a drop.
+enum { ROPE_PAUSE = 8 };    // frames before a rope can be taken again, to get clear of the last one
+static u16 left_rope;
+static int jump_still_held; // since before the rope
+static int up_still_held;   // since a drop, which would else end on the same rope
+
+int rope_grab(void) {
+    if (!held(UP_KEY)) up_still_held = 0;
+    if (!held(UP_KEY) || up_still_held || (u16)(get(FRAME) - left_rope) < ROPE_PAUSE) return 0;
+    jump_still_held = held(JUMP_KEY);
+    return 1;
+}
+
+// 0 = stay, 1 = drop, 2 = leaping already
+int rope_jump(void) {
+    if (!held(JUMP_KEY)) jump_still_held = 0;
+    if (!held(JUMP_KEY) || jump_still_held) return 0;
+    left_rope = get(FRAME);
+    w16(DS, JUMP_USED, 0xFFFF);
+    if (!held(LEFT_KEY) && !held(RIGHT_KEY)) return up_still_held = 1;
+    leap();
+    return 2;
+}
+
 // The original shoots once for each press, or every third frame with the rapid
 // fire that the player can find. Autofire is slower than that, so that it stays
 // worth finding: about as fast as a quick thumb.
-enum { FRAME = 0x7A5E, AUTOFIRE_FRAMES = 5 };
+enum { AUTOFIRE_FRAMES = 5 };
 static u16 last_shot;
 void fired(void) { last_shot = get(FRAME); }
 int fire_again(void) { return cfg.autofire && (u16)(get(FRAME) - last_shot) >= AUTOFIRE_FRAMES; }

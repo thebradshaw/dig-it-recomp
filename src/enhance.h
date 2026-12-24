@@ -11,6 +11,7 @@ typedef struct {
     int crt;               // look of an old monitor
     int fullscreen;
     int jump;              // 1 = Donkey Kong Country-style jump
+    int ropes;             // 1 = Donkey Kong Country-style: Up takes hold, Jump lets go
     int autofire;          // keep shooting while the button is held
     int skip_cutscenes;
     int autosave;
@@ -68,6 +69,8 @@ int jump_skidding(void);
 int jump_released(void);
 void jump_off_ledge(void);
 int jump_late(void);
+int rope_grab(void);
+int rope_jump(void);
 int fire_again(void);
 void fired(void);
 int autosave_now(void);

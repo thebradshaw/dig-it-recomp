@@ -98,13 +98,14 @@ static void move(int dx, int dy) {
 
 static const struct { const char *name, *what, *key; int *value; } options[] = {
     {"Widescreen", "See more of the world in 16:9. Off is the original 4:3.", "F5", &cfg.wide},
-    {"Full screen", "Fill the whole screen when you play.", "F11", &cfg.fullscreen},
-    {"Smooth motion", "", "F6", &cfg.fps},              // as wide as two
+    {"Smooth motion", "", "F6", &cfg.fps},
     {"CRT screen", "Curved glass, scan lines and a soft glow, like the monitors of 1996.", "F7", &cfg.crt},
-    {"Cleaner sound", "Takes the hiss and clicks out of the sound effects. Off is the original sound.", "F2", &cfg.clean_audio},
+    {"Full screen", "Fill the whole screen when you play.", "F11", &cfg.fullscreen},
     {"Country jump", "Jump the instant you press. Tap for a hop, hold for full height.", "F8", &cfg.jump},
+    {"Country ropes", "Up grabs a rope, Jump lets go. Off: hold Jump to hang on, as in the original.", "F12", &cfg.ropes},
     {"Autofire", "Keep shooting while you hold the button. Off is one shot for each press.", "F9", &cfg.autofire},
-    {"Autosave", "Save after every level you finish. The original saves only at some points.", "F4", &cfg.autosave},
+    {"Cleaner sound", "Takes the hiss and clicks out of the sound effects. Off is the original sound.", "F2", &cfg.clean_audio},
+    {"Save every level", "Saves after each level you finish. The original saves only at some points.", "F4", &cfg.autosave},
     {"Skip cutscenes", "Go straight to the action. You can still watch the intro from the game’s menu.", "F3", &cfg.skip_cutscenes},
 };
 
@@ -112,18 +113,15 @@ static void draw_options(Box in) {
     static const struct { const char *name; int fps; } rates[4] = {{"Original", 23}, {"60", 60}, {"120", 120}, {"Display", 0}};
     enum { COUNT = sizeof options / sizeof *options };
     float w = (in.w - 16) / 2, h = (in.h - 4 * 12) / 5;
-    for (int i = 0, place = 0; i < COUNT; i++, place++) {
-        Box b = {in.x + place % 2 * (w + 16), in.y + place / 2 * (h + 12), w, h};
+    for (int i = 0; i < COUNT; i++) {
+        Box b = {in.x + i % 2 * (w + 16), in.y + i / 2 * (h + 12), w, h};
         int id = W_PAGE + i * 8, on = *options[i].value != 0;
         if (options[i].value == &cfg.fps) {
-            b.w = in.w;
-            place++;
             ui_box(b, 12, card);
             ui_text(BODY, 20, b.x + 18, b.y + 26, 0, text, options[i].name);
-            ui_paragraph(14.5f, b.x + 18, b.y + 43, w - 36, quiet, cfg.fps == 23 ? "The original’s 23 frames a second." : cfg.fps ? "Up to this many frames a second." : "As smooth as your screen allows.");
             for (int k = 0; k < 4; k++) {
-                float bw = (w - 18 - 3 * 6) / 4;
-                Box s = {b.x + w + 16 + k * (bw + 6), b.y + b.h / 2 - 19, bw, 38};
+                float bw = (b.w - 36 - 3 * 6) / 4;
+                Box s = {b.x + 18 + k * (bw + 6), b.y + b.h - 46, bw, 32};
                 int chosen = cfg.fps == rates[k].fps;
                 if (widget(id + k, s)) cfg.fps = rates[k].fps;
                 float t = ease(&slide[id + k], chosen);

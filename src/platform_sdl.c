@@ -124,7 +124,7 @@ static void hot_key(SDL_KeyboardEvent *k) {
     if (is_bound(k->scancode)) return;
     if (k->scancode == SDL_SCANCODE_F2) toggle("Cleaner sound", &cfg.clean_audio);
     if (k->scancode == SDL_SCANCODE_F3) toggle("Skip cutscenes", &cfg.skip_cutscenes);
-    if (k->scancode == SDL_SCANCODE_F4 && !(k->mod & SDL_KMOD_ALT)) toggle("Autosave", &cfg.autosave);
+    if (k->scancode == SDL_SCANCODE_F4 && !(k->mod & SDL_KMOD_ALT)) toggle("Save every level", &cfg.autosave);
     if (k->scancode == SDL_SCANCODE_F5) toggle("Wide view", &cfg.wide);
     if (k->scancode == SDL_SCANCODE_F6) {
         cfg.fps = cfg.fps == 0 ? 60 : cfg.fps == 60 ? 23 : 0;
@@ -134,6 +134,7 @@ static void hot_key(SDL_KeyboardEvent *k) {
     }
     if (k->scancode == SDL_SCANCODE_F7) toggle("CRT look", &cfg.crt);
     if (k->scancode == SDL_SCANCODE_F8) toggle("Country-style jump", &cfg.jump);
+    if (k->scancode == SDL_SCANCODE_F12) toggle("Country-style ropes", &cfg.ropes);
     if (k->scancode == SDL_SCANCODE_F9) toggle("Autofire", &cfg.autofire);
 }
 

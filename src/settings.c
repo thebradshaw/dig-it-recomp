@@ -9,13 +9,13 @@
 // South = jump, west or right trigger = shoot, east or north = dig
 #define BUTTONS {{13, -1}, {14, -1}, {11, -1}, {12, -1}, {0, -1}, {2, 101}, {1, 3}, {6, -1}, {4, -1}, {8, -1}}
 static const int first_keys[A_COUNT][2] = KEYS, first_pad[A_COUNT][2] = BUTTONS;
-Settings cfg = {.wide = 1, .clean_audio = 1, .key = KEYS, .pad = BUTTONS};
+Settings cfg = {.wide = 1, .clean_audio = 1, .jump = 1, .ropes = 1, .autosave = 1, .autofire = 1, .key = KEYS, .pad = BUTTONS};
 
 static const struct { const char *name; size_t at; } numbers[] = {
     {"widescreen", offsetof(Settings, wide)}, {"fps", offsetof(Settings, fps)}, {"crt", offsetof(Settings, crt)},
     {"fullscreen", offsetof(Settings, fullscreen)}, {"dkc_jump", offsetof(Settings, jump)},
     {"skip_cutscenes", offsetof(Settings, skip_cutscenes)}, {"autosave", offsetof(Settings, autosave)},
-    {"clean_audio", offsetof(Settings, clean_audio)}, {"autofire", offsetof(Settings, autofire)},
+    {"clean_audio", offsetof(Settings, clean_audio)}, {"autofire", offsetof(Settings, autofire)}, {"dkc_ropes", offsetof(Settings, ropes)},
 };
 #define NUMBERS (int)(sizeof numbers / sizeof *numbers)
 static const char *const actions[A_COUNT] = {"left", "right", "up", "down", "jump", "shoot", "dig", "start", "back", "pause"};
@@ -59,13 +59,16 @@ void settings_load(const char *dir) {
     FILE *f = fopen(path, "r");
     if (!f) return;
     char line[1200];
-    while (fgets(line, sizeof line, f)) settings_set(line);
+    int version = 1;
+    while (fgets(line, sizeof line, f)) if (sscanf(line, "version=%d", &version) != 1) settings_set(line);
     fclose(f);
+    if (version < 2) cfg.wide = cfg.clean_audio = cfg.jump = cfg.ropes = cfg.autosave = cfg.autofire = 1;    // these became the defaults
 }
 
 void settings_save(void) {
     FILE *f = fopen(path, "w");
     if (!f) return;
+    fprintf(f, "version=2\n");
     if (cfg.game_dir[0]) fprintf(f, "game_dir=%s\n", cfg.game_dir);
     for (int i = 0; i < NUMBERS; i++) fprintf(f, "%s=%d\n", numbers[i].name, *(int *)((char *)&cfg + numbers[i].at));
     for (int i = 0; i < A_COUNT; i++) fprintf(f, "key_%s=%d,%d\n", actions[i], cfg.key[i][0], cfg.key[i][1]);
