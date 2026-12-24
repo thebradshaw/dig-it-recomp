@@ -80,9 +80,9 @@ PATCHES = {
     (3, 0x6F29): 'if(cfg.ropes&&rope_grab()){push16(0x6f29);f_3_674e();if(R.ax)goto L6fbe;}',   # running
     # Go on to the next screen without waiting for the key to be let go.
     (2, 0x26C1): 'keys_read();',
-    (2, 0x1410): 'keys_used();',
-    (1, 0x23E6): 'keys_used();',
-    (2, 0x1274): 'keys_used();',                                # the map opens: not into a level at once
+    (2, 0x1410): 'keys_taken();',
+    (1, 0x23E6): 'keys_taken();',
+    (2, 0x1274): 'keys_taken();',                                # the map opens: not into a level at once
     # Autofire: shoot again while the button is held.
     (3, 0x563A): 'if(fire_again())goto L565b;',
     (3, 0x56DA): 'fired();',

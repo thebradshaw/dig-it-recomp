@@ -105,7 +105,7 @@ void keys_read(void) {      // the game just read the keyboard
     w8(DS, ANY_BUTTON, any ? 0xFF : 0);
 }
 
-void keys_used(void) {
+void keys_taken(void) {
     for (int i = 0; i < KEYS; i++) if (held(FIRST_KEY + i)) used |= 1 << i;
     for (int i = BUTTONS; i < KEYS; i++) w8(DS, FIRST_KEY + i, 0);
     w8(DS, ANY_BUTTON, 0);
