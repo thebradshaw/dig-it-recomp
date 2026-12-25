@@ -17,6 +17,7 @@ enum {
     ON = 274,                                           // the first board ends here; beyond the gap the cave goes on from here
     MIDDLE = 78,                                        // rows above this belong to the ceiling, the others to the floor
     END = CAVE + GAP,
+    RIGHT = CAVE_WIDTH - SIDE,                          // the first column that is never seen
 };
 
 static struct { s16 x, y; } from[VIEW_H][CAVE_WIDTH];
@@ -135,7 +136,7 @@ void cave_open(void) {
     u8 mask;
     for (int y = 0; y < VIEW_H; y++) {
         for (int x = 0; x < CAVE; x++) menu_pixel(x, y, &near_pic[y][x], &mask);
-        for (int x = -SIDE; x < END + SIDE; x++) {
+        for (int x = -SIDE; x < RIGHT; x++) {
             int c = x < CUT ? x : x < CUT + GAP + ON - CUT ? CUT - 1 : x - GAP;
             AT(x, y).x = c < 0 ? 0 : c < CAVE ? c : CAVE - 1;
             AT(x, y).y = y;
@@ -146,12 +147,12 @@ void cave_open(void) {
     // are put to those of the other.
     static const Piece ceiling[] = {
         {-19, 6, 613, 1, -10, 0, 0}, {-SIDE, -12, 344, -1, 0, 0, 8},
-        {END - 1, END + 35, 7, 1, 10, 0, 0}, {END + 26, END + SIDE - 1, 318, 1, 0, 10, 0},
+        {END - 1, END + 35, 7, 1, 10, 0, 0}, {END + 26, RIGHT - 1, 317, 1, 0, 10, 0},
         {334, 369, 42, -1, 0, 11, 0}, {370, 387, 638, -1, -10, 0, 6},
     };
     static const Piece ground[] = {
         {-16, 9, 614, 1, -2, 0, 10}, {-SIDE, -8, 344, -1, 0, 0, 9},
-        {END - 10, END + 32, 0, 1, 13, 10, 0}, {END + 23, END + SIDE - 1, 312, 1, 4, 10, 0},
+        {END - 10, END + 32, 0, 1, 13, 10, 0}, {END + 23, RIGHT - 1, 312, 1, 4, 10, 0},
         {340, 365, 614, 1, 10, 4, 0}, {356, 388, 0, 1, 20, 10, 8},
     };
     for (int i = 0; i < 6; i++) {
@@ -166,7 +167,7 @@ void cave_open(void) {
         if (x >= 0) restore(x, x, t);
         pave(x, 470 + x + SIDE, x < 0 ? slope(t, t - 6, -x, SIDE) : t, x < 0 ? slope(b, b + 3, -x, SIDE) : b, x < 0 ? 0 : 256 * (x + 1) / BLEND);
     }
-    for (int x = END - BLEND; x < END + SIDE; x++) {    // and on the right
+    for (int x = END - BLEND; x < RIGHT; x++) {            // and on the right
         path_in(x < END ? x - GAP : CAVE - 1, 1, &t, &b);
         if (x < END) restore(x, x - GAP, t);
         pave(x, 380 + x - END + BLEND, x < END ? t : slope(t, t - 5, x - END, SIDE), x < END ? b : slope(b, b + 3, x - END, SIDE), x < END ? 256 * (END - x) / BLEND : 0);
