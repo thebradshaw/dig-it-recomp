@@ -1,25 +1,50 @@
-# Dig It! Recomp
+<h1 align="center"><img alt="Dig It! Recomp" src="res/logo.png" width="420"></h1>
 
-Runs the 1996 DOS game *Dig It!* (Pixel Painters) natively on Windows and Linux.
+<p align="center">A native PC port of <b>Dig It!</b>, the 1996 DOS platformer by Pixel Painters, for Windows and Linux.<br>Widescreen, smooth motion, instant jumps, gamepads and cleaner sound, with the original's gameplay recompiled to C.<br>Made by Vibe Slop Studios.</p>
 
-The original program is translated from machine code to C, so the gameplay is the original's. The DOS, VGA, keyboard and Sound Blaster parts are new.
+<p align="center">
+  <a href="https://github.com/thebradshaw/dig-it-recomp/releases/latest/download/dig-it-recomp-windows-x64.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows%20(x64)-2e9e2a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xIDMuNSAxMCAyLjN2OC45SDF6TTExIDIuMSAyMyAuNXYxMC43SDExek0xIDEyLjJoOXY4LjlMMSAxOS45ek0xMSAxMi4yaDEydjEwLjdsLTEyLTEuNnoiLz48L3N2Zz4%3D" height="44"></a>
+  &nbsp;
+  <a href="https://github.com/thebradshaw/dig-it-recomp/releases/latest/download/dig-it-recomp-linux-x64.tar.gz"><img alt="Download for Linux" src="https://img.shields.io/badge/Download-Linux%20(x64)-555555?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAxQzkgMSA3LjYgMy41IDcuNiA2LjNjMCAxLjYtLjQgMi42LTEuNCA0LjFDNC45IDEyLjMgNCAxNC4yIDQgMTYuM2MwIDEuMi40IDIuMSAxIDIuOC0uNi4zLTEuNi43LTEuNiAxLjYgMCAxIDEuNCAxLjMgMy42IDIuMSAxIC40IDEuOC4yIDIuMy0uNGg1LjRjLjUuNiAxLjMuOCAyLjMuNCAyLjItLjggMy42LTEuMSAzLjYtMi4xIDAtLjktMS0xLjMtMS42LTEuNi42LS43IDEtMS42IDEtMi44IDAtMi4xLS45LTQtMi4yLTUuOS0xLTEuNS0xLjQtMi41LTEuNC00LjFDMTYuNCAzLjUgMTUgMSAxMiAxeiIvPjxlbGxpcHNlIGN4PSIxMiIgY3k9IjE1LjUiIHJ4PSI0IiByeT0iNC44IiBmaWxsPSIjNTU1Ii8%2BPGNpcmNsZSBjeD0iMTAuNCIgY3k9IjUuNiIgcj0iMSIgZmlsbD0iIzU1NSIvPjxjaXJjbGUgY3g9IjEzLjYiIGN5PSI1LjYiIHI9IjEiIGZpbGw9IiM1NTUiLz48cGF0aCBkPSJNMTAuNSA3LjZoM0wxMiA5LjN6IiBmaWxsPSIjZjViODAwIi8%2BPC9zdmc%2B" height="44"></a>
+</p>
+<p align="center"><a href="https://github.com/thebradshaw/dig-it-recomp/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/thebradshaw/dig-it-recomp?label=latest%20release&style=flat-square"></a></p>
 
-This repository holds no game files and no code translated from the game. You need your own copy.
+<p align="center"><img alt="The first level of the Dry Lands in widescreen" src="docs/screenshots/dry-lands.png" width="820"></p>
 
-## Build
+**To play:** download, unzip and run `DigIt.exe` (`digit` on Linux). Add your game files in the launcher and press **Play**.
 
-You need CMake, a C compiler (GCC, Clang or MinGW), Python 3 and `pip install capstone`. SDL3 is downloaded if it isn't installed.
+**You need the original game.** Its graphics, levels, sounds and music are not in this repository or the downloads. In the launcher, choose or drop a ZIP or a folder of the DOS version that holds `DIGIT0.XRS` to `DIGIT4.XRS` and `DIGITX.XRS`. **Get the game** opens a download page in your browser and sets the game up when the ZIP reaches your Downloads folder.
 
-    cmake -B build -DMAIN_EXE=/path/to/MAIN.EXE
-    cmake --build build
+An unofficial fan project, not affiliated with or endorsed by Pixel Painters. Dig It! belongs to its owners.
 
-For Windows, from Linux with MinGW installed, add `-DCMAKE_TOOLCHAIN_FILE=cmake-mingw.cmake`.
+Windows may warn that the program is from an unknown publisher, because it isn't signed: click More info, then Run anyway. The Linux build needs glibc 2.35 or newer (Ubuntu 22.04, Debian 12 or later). Older versions are on the [releases page](../../releases).
 
-## Play
+| | |
+|---|---|
+| ![The launcher's options](docs/screenshots/launcher.png) | ![The launcher's keyboard and gamepad controls](docs/screenshots/controls.png) |
+| Every option in the launcher | Keyboard and gamepad controls |
 
-Start `digit`. The launcher asks for the original files the first time. **Get the game** opens a download page in the browser, then watches the Downloads folder for half an hour and unpacks the game's ZIP when it arrives. Or choose a ZIP or a folder that holds `DIGIT0.XRS` to `DIGIT4.XRS` and `DIGITX.XRS`, or drag it onto the window. A folder named `game` next to the program is found by itself.
+![The game's menu in widescreen](docs/screenshots/menu.png)
 
-The launcher has every option, the keyboard and gamepad controls and the soundtrack. Quitting the game comes back to it.
+| | |
+|---|---|
+| ![Swimming in the Great Waters](docs/screenshots/great-waters.png) | ![Jumping to a rope in the Frozen North](docs/screenshots/frozen-north.png) |
+| Great Waters | Frozen North |
+| ![Enemies in the Underworld](docs/screenshots/underworld.png) | ![The map of the Frozen North](docs/screenshots/map.png) |
+| Underworld | The world map |
+
+<p align="center"><a href="https://buymeacoffee.com/chrisbradshaw"><img alt="Buy me a coffee" src="docs/coffee.svg" width="400"></a></p>
+
+## Features
+
+- **Native, not emulated.** The original program is translated from machine code to C, so the gameplay is the original's. No DOSBox needed.
+- **16:9 widescreen** that shows more of each level, with the menus, maps, company intros and title scene extended to fill it. The original 4:3 is one key away.
+- **Smooth motion** at 60, 120 or your display's frame rate, or the original's 23.
+- **Better controls:** jumps that start the moment you press, ropes you hold on to, autofire, and gamepad support. Each can be set back to the original.
+- **Saves after every level**, cutscene skipping, a CRT look, and sound effects without the hiss and clicks.
+- **A launcher** with every option, all the controls and a soundtrack player.
+
+## Options
 
 | Option | Key while playing | |
 |---|---|---|
@@ -36,15 +61,48 @@ The launcher has every option, the keyboard and gamepad controls and the soundtr
 
 Settings are kept in `settings.ini` in the save folder, which the launcher can open. Keys are SDL scancodes and buttons are SDL gamepad buttons (100 and 101 are the triggers).
 
+## Controls
+
+These can be changed in the launcher.
+
+| Action | Keyboard | Gamepad (Xbox names) |
+|---|---|---|
+| Move | Arrow keys | D-pad or left stick |
+| Jump | Ctrl | A |
+| Shoot | Alt | X or right trigger |
+| Dig | Space | B or Y |
+| Choose | Enter | Start |
+| Back | Esc | Back |
+| Pause | F10 | Press the right stick |
+
 `digit --play` skips the launcher. `digit GAME_FOLDER SAVE_FOLDER` uses other folders.
 
-## Tests
+## Status
 
-`digit-headless DATA_DIR SAVE_DIR < script` plays without a window on a simulated clock. The script format is at the top of `src/platform_headless.c`.
+Version 1.0. All four worlds run on Windows and Linux. The port was tested mostly with automated play, compared picture by picture with the original's drawing, and it has not had a full play-through yet. Found something wrong? Please [open an issue](../../issues) with a screenshot.
 
-## Third-party code
+## Building
 
-- `third_party/stb/stb_truetype.h` by Sean Barrett, public domain or MIT
-- `third_party/fonts`: Lilita One by Juan Montoreano and Nunito by the Nunito Project Authors, SIL Open Font License 1.1
-- `third_party/nuked`: Nuked OPL3 by Nuke.YKT, LGPL 2.1 or later
-- `src/music.c`: based on AdPlug's LOUDNESS player by Simon Peter, LGPL 2.1 or later
+The game's code is translated from your own copy of `MAIN.EXE` during the build; none of it is in this repository. You need CMake, a C compiler (GCC, Clang or MinGW), Python 3 and `pip install capstone`. SDL3 is downloaded if it isn't installed.
+
+    cmake -B build -DMAIN_EXE=/path/to/MAIN.EXE
+    cmake --build build
+
+For Windows, from Linux with MinGW installed, add `-DCMAKE_TOOLCHAIN_FILE=cmake-mingw.cmake`.
+
+How it works is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). `digit-headless DATA_DIR SAVE_DIR < script` plays without a window on a simulated clock, for tests; the script format is at the top of `src/platform_headless.c`.
+
+## Credits
+
+This port is made by **Vibe Slop Studios**. If you enjoy it, you can [buy me a coffee](https://buymeacoffee.com/chrisbradshaw).
+
+- Dig It! © 1996 Pixel Painters Corporation
+- [SDL3](https://libsdl.org), zlib license
+- [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3) by Nuke.YKT, LGPL 2.1 or later
+- The music player is based on [AdPlug](https://github.com/adplug/adplug)'s LOUDNESS player by Simon Peter, LGPL 2.1 or later
+- [stb_truetype](https://github.com/nothings/stb) by Sean Barrett, public domain or MIT
+- Fonts: Lilita One by Juan Montoreano and Nunito by the Nunito Project Authors, SIL Open Font License 1.1
+
+## License
+
+The port's own code, tools and notes are free software under the [GNU General Public License, version 3](LICENSE). The license does not cover the original game: its program, graphics, levels, music, text and name, and the screenshots and the logo based on them, belong to their owners. The downloads contain a program translated from the original's code, and nothing here grants any rights to the original. Third-party parts keep the licenses above.
