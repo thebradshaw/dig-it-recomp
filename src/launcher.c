@@ -324,11 +324,25 @@ static void start_using(const char *dir) {
     focus = W_PLAY;
 }
 
-static int unpack_game(const char *zip) {
+// The same folder may be chosen again with other files in it, so look at the disk.
+static int right_version(const char *dir) {
+    char path[1100];
+    size_t size = 0;
+    void *exe = find_file(dir, "MAIN.EXE", path, sizeof path) ? SDL_LoadFile(path, &size) : NULL;
+    int ok = exe && known_program(exe, (u32)size);
+    SDL_free(exe);
+    return ok;
+}
+
+#define OTHER_VERSION "This is another version of Dig It!, which this program does not know."
+
+static int unpack_game(const char *zip) {        // 1 = done, 0 = not the game, -1 = another version
     char dir[1024];
     SDL_snprintf(dir, sizeof dir, "%s/game", save_dir);
     SDL_CreateDirectory(dir);
-    if (!zip_import(zip, dir)) return 0;
+    int ok = zip_import(zip, dir);
+    if (ok < 0) say(1, OTHER_VERSION);
+    if (ok < 1) return ok;
     start_using(dir);
     return 1;
 }
@@ -372,11 +386,27 @@ static int look_for_zip(const char *dir) {
             known[k].tried = 0;
         } else if (!known[k].tried) {
             known[k].tried = 1;
-            found = unpack_game(path);
+            found = unpack_game(path) > 0;
         }
     }
     SDL_free(names);
     return found;
+}
+
+// A ZIP that was put next to this program, or in a folder named "game" there.
+static void look_beside(void) {
+    const char *base = SDL_GetBasePath(), *const places[] = {"", "game"};
+    for (int k = 0; base && !ready && k < 2; k++) {
+        char dir[1100], path[1400];
+        int count = 0;
+        SDL_snprintf(dir, sizeof dir, "%s%s", base, places[k]);
+        char **names = SDL_GlobDirectory(dir, "*.zip", SDL_GLOB_CASEINSENSITIVE, &count);
+        for (int i = 0; names && !ready && i < count; i++) {
+            SDL_snprintf(path, sizeof path, "%s/%s", dir, names[i]);
+            if (!SDL_strpbrk(names[i], "/\\")) unpack_game(path);
+        }
+        SDL_free(names);
+    }
 }
 
 static void get_game(void) {
@@ -413,13 +443,14 @@ static void take_files(const char *path) {
     }
     SDL_strlcpy(dir, path, sizeof dir);
     if (info.type != SDL_PATHTYPE_DIRECTORY) for (n = SDL_strlen(dir); n && dir[n - 1] != '/' && dir[n - 1] != '\\';) dir[--n] = 0;
-    if (!has_game(dir)) { say(1, "That folder does not have all six Dig It! files."); return; }
+    if (!has_game(dir)) { say(1, "That folder does not have all seven Dig It! files."); return; }
+    if (!right_version(dir)) { say(1, OTHER_VERSION); return; }
     start_using(dir);
 }
 
 static void draw_files(Box in) {
     float y = in.y;
-    y += ui_paragraph(16, in.x, y, in.w, quiet, "This program needs the files of the original 1996 game. The first button opens a download page, and the game is set up here when its ZIP arrives. You can also choose your own ZIP or folder, or drag it onto this window.") + 20;
+    y += ui_paragraph(16, in.x, y, in.w, quiet, "This program needs the files of the original 1996 game. Drag your ZIP or folder onto this window, or choose it below. The game is built from it on your computer each time you press Play.") + 20;
     float x = in.x;
     if (!ready) {
         if (button(W_PAGE + 3, GEOMETRY(x, y, 190, 48), "Get the game", 1)) get_game();
@@ -438,15 +469,14 @@ static void draw_files(Box in) {
         ui_text(BODY, 15.5f, b.x + 16, b.y + b.h / 2, 0, ui_mix(c, text, 0.35f), message);
         y += 62;
     }
-    float w = (in.w - 2 * 10) / 3;
+    float w = (in.w - 3 * 10) / 4;
     for (int i = 0; i < GAME_FILES; i++) {
         char path[1100];
         int there = find_file(data_dir(), game_files[i], path, sizeof path);
-        Box b = {in.x + i % 3 * (w + 10), y + i / 3 * 52, w, 42};
+        Box b = {in.x + i % 4 * (w + 10), y + i / 4 * 52, w, 42};
         ui_box(b, 10, card);
         ui_box(GEOMETRY(b.x + 16, b.y + 16, 10, 10), 5, there ? green : off);
         ui_text(BODY, 15.5f, b.x + 38, b.y + 21, 0, there ? text : faint, game_files[i]);
-        ui_text(BODY, 13.5f, b.x + b.w - 14, b.y + 21, 1, there ? green : faint, there ? "Found" : "Missing");
     }
     y += 122;
     if (ready) {
@@ -624,6 +654,7 @@ int launcher_run(SDL_Window *w, SDL_Renderer *r, const char *save) {
     page = ready ? OPTIONS : FILES;
     result = -1;
     load_logo();
+    look_beside();
     backdrop_load(r);
     for (double next = 0; result < 0;) {
         now = plat_time();

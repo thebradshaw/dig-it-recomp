@@ -3,7 +3,7 @@
 #include "enhance.h"
 #include "host.h"
 
-int zip_import(const char *zip, const char *dir);       // zip.c: copies the game's files into dir
+int zip_import(const char *zip, const char *dir);       // zip.c: copies the game's files into dir; -1 if it is another version
 
 #ifdef SDL_h_
 extern SDL_Gamepad *pad;                                // platform_sdl.c: the one in use, or NULL

@@ -27,16 +27,18 @@ int find_file(const char *dir, const char *name, char *out, size_t n) {
 #endif
 }
 
+static u32 hash(const GameFile *f) {      // FNV-1a
+    u32 h = 2166136261u;
+    for (u32 i = 0; i < f->size; i++) h = (h ^ f->data[i]) * 16777619u;
+    return h;
+}
 
 // Some copies of DIGIT2.XRS in circulation have one byte too many inside
 // LVL283F.MPF and lost one inside LVL515F.MPF, which breaks the eleven levels
 // stored between them. The lost byte's value is a guess; it affects one pixel.
 static void repair_digit2(GameFile *f) {
-    enum { EXTRA = 3275036, LOST = 4952063, FULL = 4961557, CHECK = 0xBCD706F2 };
-    if (f->size != FULL) return;
-    u32 h = 2166136261u;                    // FNV-1a of the damaged file
-    for (u32 i = 0; i < f->size; i++) h = (h ^ f->data[i]) * 16777619u;
-    if (h != CHECK) return;
+    enum { EXTRA = 3275036, LOST = 4952063, FULL = 4961557, DAMAGED = 0xBCD706F2 };
+    if (f->size != FULL || hash(f) != DAMAGED) return;
     memmove(f->data + EXTRA, f->data + EXTRA + 1, LOST - EXTRA);
     f->data[LOST] = 0x33;
 }
@@ -45,12 +47,17 @@ static struct { char name[16]; GameFile file; } cache[16];
 static int cached;
 static char dir[1024];
 
-const char *const game_files[GAME_FILES] = {"DIGIT0.XRS", "DIGIT1.XRS", "DIGIT2.XRS", "DIGIT3.XRS", "DIGIT4.XRS", "DIGITX.XRS"};
+const char *const game_files[GAME_FILES] = {"DIGIT0.XRS", "DIGIT1.XRS", "DIGIT2.XRS", "DIGIT3.XRS", "DIGIT4.XRS", "DIGITX.XRS", "MAIN.EXE"};
 
 int has_game(const char *where) {
     char p[1100];
     for (int i = 0; i < GAME_FILES; i++) if (!find_file(where, game_files[i], p, sizeof p)) return 0;
     return 1;
+}
+
+// Is this the MAIN.EXE that the addresses in patches.c belong to?
+int known_program(const u8 *data, u32 size) {
+    return size == 135936 && hash(&(GameFile){(u8 *)data, size}) == 0xA7CA03AC;
 }
 
 void data_set_dir(const char *where) {      // before the game runs

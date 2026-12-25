@@ -2,6 +2,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 #include "launcher.h"
+#include <time.h>
+#include "recomp.h"
 #include <stdarg.h>
 #include <stdlib.h>
 
@@ -267,6 +269,7 @@ static void draw(void) {
 static SDL_Mutex *video;
 
 double plat_time(void) { return SDL_GetTicksNS() / 1e9; }
+long long plat_date(void) { return time(NULL); }
 void plat_wait(double until) {
     double t = until - plat_time();
     if (t > 0) SDL_DelayPrecise((Uint64)(t * 1e9));
@@ -416,6 +419,8 @@ int main(int argc, char **argv) {
         if (audio) SDL_PauseAudioStreamDevice(audio);       // until the game has set up its sound
         at_once = 0;
     }
+    char error[256];
+    if (!recomp_build(error, sizeof error)) fatal("%s", error);
     SDL_HideCursor();
     SDL_SetWindowFullscreen(window, cfg.fullscreen);
     SDL_PropertiesID t = SDL_CreateProperties();

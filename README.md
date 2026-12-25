@@ -1,6 +1,6 @@
 <h1 align="center"><img alt="Dig It! Recomp" src="res/logo.png" width="420"></h1>
 
-<p align="center">A native PC port of <b>Dig It!</b>, the 1996 DOS platformer by Pixel Painters, for Windows and Linux.<br>Widescreen, smooth motion, instant jumps, gamepads and cleaner sound, with the original's gameplay recompiled to C.<br>Made by Vibe Slop Studios.</p>
+<p align="center">A native PC port of <b>Dig It!</b>, the 1996 DOS platformer by Pixel Painters, for Windows and Linux.<br>Widescreen, smooth motion, instant jumps, gamepads and cleaner sound, with the original's gameplay recompiled from your own copy.<br>Made by Vibe Slop Studios.</p>
 
 <p align="center">
   <a href="https://github.com/thebradshaw/dig-it-recomp/releases/latest/download/dig-it-recomp-windows-x64.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows%20(x64)-2e9e2a?style=for-the-badge&logo=data%3Aimage%2Fsvg%2Bxml%3Bbase64%2CPHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xIDMuNSAxMCAyLjN2OC45SDF6TTExIDIuMSAyMyAuNXYxMC43SDExek0xIDEyLjJoOXY4LjlMMSAxOS45ek0xMSAxMi4yaDEydjEwLjdsLTEyLTEuNnoiLz48L3N2Zz4%3D" height="44"></a>
@@ -11,9 +11,16 @@
 
 <p align="center"><img alt="The first level of the Dry Lands in widescreen" src="docs/screenshots/dry-lands.png" width="820"></p>
 
-**To play:** download, unzip and run `DigIt.exe` (`digit` on Linux). Add your game files in the launcher and press **Play**.
+**To play:** download, unzip and run `DigIt.exe` (`digit` on Linux). Drag the original game's ZIP or folder onto the launcher and press **Play**.
 
-**You need the original game.** Its graphics, levels, sounds and music are not in this repository or the downloads. In the launcher, choose or drop a ZIP or a folder of the DOS version that holds `DIGIT0.XRS` to `DIGIT4.XRS` and `DIGITX.XRS`. **Get the game** opens a download page in your browser and sets the game up when the ZIP reaches your Downloads folder.
+**You need your own copy of the original game.** No game code, graphics, levels, sound or music is in this repository or its downloads. The launcher translates the original program from your copy on your own PC, in under a second, each time you play. It needs these files of the 1996 DOS version, as a ZIP or in a folder:
+
+| File | |
+|---|---|
+| `MAIN.EXE` | 135,936 bytes, SHA-256 `ff8e4da7332e173692d529cd790ac6dc1f1f99bb2ac6a638afe11b64c7230820` |
+| `DIGIT0.XRS` to `DIGIT4.XRS`, `DIGITX.XRS` | Graphics, levels, sound and music |
+
+If you don't have them yet, **Get the game** in the launcher opens a download page in your browser and sets the game up when the ZIP reaches your Downloads folder. A ZIP placed next to the program is found by itself.
 
 An unofficial fan project, not affiliated with or endorsed by Pixel Painters. Dig It! belongs to its owners.
 
@@ -37,7 +44,7 @@ Windows may warn that the program is from an unknown publisher, because it isn't
 
 ## Features
 
-- **Native, not emulated.** The original program is translated from machine code to C, so the gameplay is the original's. No DOSBox needed.
+- **Native, not emulated.** The original program's machine code is translated to C and compiled on your PC, so the gameplay is the original's. No DOSBox needed.
 - **16:9 widescreen** that shows more of each level, with the menus, maps, company intros and title scene extended to fill it. The original 4:3 is one key away.
 - **Smooth motion** at 60, 120 or your display's frame rate, or the original's 23.
 - **Better controls:** jumps that start the moment you press, ropes you hold on to, autofire, and gamepad support. Each can be set back to the original.
@@ -83,9 +90,9 @@ Version 1.0. All four worlds run on Windows and Linux. The port was tested mostl
 
 ## Building
 
-The game's code is translated from your own copy of `MAIN.EXE` during the build; none of it is in this repository. You need CMake, a C compiler (GCC, Clang or MinGW), Python 3 and `pip install capstone`. SDL3 is downloaded if it isn't installed.
+You need CMake, a C compiler (GCC, Clang or MinGW) and Python 3, but not the game. SDL3 is downloaded if it isn't installed.
 
-    cmake -B build -DMAIN_EXE=/path/to/MAIN.EXE
+    cmake -B build
     cmake --build build
 
 For Windows, from Linux with MinGW installed, add `-DCMAKE_TOOLCHAIN_FILE=cmake-mingw.cmake`.
@@ -98,6 +105,7 @@ This port is made by **Vibe Slop Studios**. If you enjoy it, you can [buy me a c
 
 - Dig It! © 1996 Pixel Painters Corporation
 - [SDL3](https://libsdl.org), zlib license
+- [TinyCC](https://github.com/TinyCC/tinycc) by Fabrice Bellard and contributors, LGPL 2.1, compiles the game in memory
 - [Nuked OPL3](https://github.com/nukeykt/Nuked-OPL3) by Nuke.YKT, LGPL 2.1 or later
 - The music player is based on [AdPlug](https://github.com/adplug/adplug)'s LOUDNESS player by Simon Peter, LGPL 2.1 or later
 - [stb_truetype](https://github.com/nothings/stb) by Sean Barrett, public domain or MIT
@@ -105,4 +113,4 @@ This port is made by **Vibe Slop Studios**. If you enjoy it, you can [buy me a c
 
 ## License
 
-The port's own code, tools and notes are free software under the [GNU General Public License, version 3](LICENSE). The license does not cover the original game: its program, graphics, levels, music, text and name, and the screenshots and the logo based on them, belong to their owners. The downloads contain a program translated from the original's code, and nothing here grants any rights to the original. Third-party parts keep the licenses above.
+The port's own code, tools and notes are free software under the [GNU General Public License, version 3](LICENSE). The license does not cover the original game: its program, graphics, levels, music, text and name belong to their owners, as do the screenshots, and the logo drawn after the original's. None of the game's files or code is in this repository or its downloads, and nothing here grants any rights to them. Third-party parts keep the licenses above.

@@ -23,6 +23,7 @@ void host_idle(void);                                 // show the picture and wa
 void plat_init(const Options *o);
 void plat_ready(void);               // the sound mixer may be called from here on
 double plat_time(void);              // seconds since start
+long long plat_date(void);           // the date and time as C's time() gives it
 void plat_pump(void);                // read input, may call host_key
 void plat_wait(double until);        // sleep until plat_time() reaches this
 void plat_video_lock(void);          // held while the picture is handed over
@@ -40,9 +41,10 @@ void audio_mix(s16 *stereo, int frames);    // 48 kHz; called with the audio loc
 
 // The player's game files (data.c). They are only ever read.
 typedef struct { u8 *data; u32 size; } GameFile;
-enum { GAME_FILES = 6 };
+enum { GAME_FILES = 7 };
 extern const char *const game_files[GAME_FILES];
-int has_game(const char *dir);
+int has_game(const char *dir);                       // are all of them there?
+int known_program(const u8 *data, u32 size);         // is this MAIN.EXE the version this port is made for?
 void data_set_dir(const char *dir);
 const char *data_dir(void);
 const GameFile *data_open(const char *name);

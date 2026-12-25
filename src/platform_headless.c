@@ -6,6 +6,7 @@
 // (the native gameplay picture against the original's) and "<seconds> quit".
 #include "enhance.h"
 #include "host.h"
+#include "recomp.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,7 @@ static void compare(void) {             // prints when the native picture is not
 
 void plat_init(const Options *o) { (void)o; next_line(); }
 double plat_time(void) { return now; }
+long long plat_date(void) { return 1000000000; }     // the game's random numbers start from this: always the same
 
 static void mix(void) {
     while (mixed < now) {
@@ -95,6 +97,8 @@ int main(int argc, char **argv) {
     settings_load(o.save_dir);
     if (argc > 3) wav = fopen(argv[3], "wb");
     plat_init(&o);
+    char error[256];
+    if (!recomp_build(error, sizeof error)) fatal("%s", error);
     host_run(&o);
     fprintf(stderr, "exit after %.2f simulated seconds\n", now);
     if (wav) fclose(wav);

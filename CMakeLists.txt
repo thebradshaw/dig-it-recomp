@@ -4,11 +4,6 @@ if(WIN32)
   enable_language(RC)
 endif()
 
-# The game's code is translated from your own copy of the original program.
-set(MAIN_EXE "${CMAKE_SOURCE_DIR}/game/MAIN.EXE" CACHE FILEPATH "MAIN.EXE from the original Dig It!")
-if(NOT EXISTS "${MAIN_EXE}")
-  message(FATAL_ERROR "MAIN.EXE not found at ${MAIN_EXE}. Pass -DMAIN_EXE=/path/to/MAIN.EXE.")
-endif()
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -16,18 +11,25 @@ set(CMAKE_C_STANDARD 11)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(GEN "${CMAKE_BINARY_DIR}/generated")
-set(GEN_SOURCES ${GEN}/table.c)
-foreach(i RANGE 7)
-  list(APPEND GEN_SOURCES ${GEN}/game${i}.c)
-endforeach()
-add_custom_command(
-  OUTPUT ${GEN_SOURCES} ${GEN}/game.h
-  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/recomp.py ${MAIN_EXE} ${GEN}
-  DEPENDS ${MAIN_EXE} tools/recomp.py tools/config.py tools/ne.py
-  COMMENT "Translating MAIN.EXE to C")
+file(MAKE_DIRECTORY ${GEN})
 
-add_library(game STATIC ${GEN_SOURCES} src/host.c src/audio.c src/data.c src/music.c src/scene.c src/settings.c src/play.c src/title.c src/cave.c third_party/nuked/opl3.c)
-target_include_directories(game PUBLIC src ${GEN})
+# TinyCC builds the game from the player's own files, on the player's computer.
+add_library(tinycc STATIC third_party/tinycc/libtcc.c)
+target_include_directories(tinycc PUBLIC third_party/tinycc)
+target_compile_definitions(tinycc PRIVATE ONE_SOURCE=1 CONFIG_TCC_PREDEFS=1 CONFIG_TCC_BACKTRACE=0 CONFIG_TCC_BCHECK=0 CONFIG_TCC_SEMLOCK=0)
+target_compile_options(tinycc PRIVATE -O2 -fno-strict-aliasing -w)
+if(UNIX)
+  target_compile_definitions(tinycc PRIVATE CONFIG_RUNMEM_MMAP=1)
+  target_link_libraries(tinycc PUBLIC ${CMAKE_DL_LIBS})
+endif()
+add_custom_command(
+  OUTPUT ${GEN}/headers.c
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed.py ${GEN}/headers.c patch_h=${CMAKE_SOURCE_DIR}/src/patch.h x86_h=${CMAKE_SOURCE_DIR}/src/x86.h
+  DEPENDS tools/embed.py src/patch.h src/x86.h)
+
+add_library(game STATIC ${GEN}/headers.c src/recomp.c src/patches.c src/compile.c src/host.c src/audio.c src/data.c src/music.c src/scene.c src/settings.c src/play.c src/title.c src/cave.c third_party/nuked/opl3.c)
+target_link_libraries(game PUBLIC tinycc)
+target_include_directories(game PUBLIC src)
 if(NOT MSVC)
   target_compile_options(game PRIVATE -fwrapv -fno-strict-aliasing -w)
 endif()
@@ -55,7 +57,7 @@ if(NOT HEADLESS_ONLY)
   add_custom_command(
     OUTPUT ${GEN}/fonts.c
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/embed.py ${GEN}/fonts.c font_body=${FONTS}/Nunito.ttf font_title=${FONTS}/LilitaOne.ttf icon_png=${CMAKE_SOURCE_DIR}/res/icon.png logo_png=${CMAKE_SOURCE_DIR}/res/logo.png
-    DEPENDS tools/embed.py res/icon.png res/logo.png ${FONTS}/Nunito.ttf ${FONTS}/LilitaOne.ttf ${GEN}/game.h)
+    DEPENDS tools/embed.py res/icon.png res/logo.png ${FONTS}/Nunito.ttf ${FONTS}/LilitaOne.ttf)
   add_executable(digit WIN32 src/platform_sdl.c src/launcher.c src/ui.c src/backdrop.c src/zip.c ${GEN}/fonts.c)
   target_include_directories(digit PRIVATE third_party/stb)
   if(WIN32)

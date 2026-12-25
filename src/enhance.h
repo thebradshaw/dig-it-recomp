@@ -1,7 +1,8 @@
 // What this port adds to the original game: player settings, and the native
-// drawing of gameplay (scene.c). Called from patches listed in tools/config.py.
+// drawing of gameplay (scene.c). Called from the patches listed in patches.c.
 #pragma once
 #include "x86.h"
+#include "patch.h"
 
 enum { A_LEFT, A_RIGHT, A_UP, A_DOWN, A_JUMP, A_SHOOT, A_DIG, A_START, A_BACK, A_PAUSE, A_COUNT };
 
@@ -30,8 +31,6 @@ int settings_set(const char *line);      // "name=value"; 0 if there is no such 
 #define WIDE_W 427         // 200 lines of 1.2:1 pixels at 16:9
 #define VIEW_H 200
 
-enum { SPRITE, SPRITE_FLIPPED, SHADOW, PIXEL, DUST, PLATFORM, GLYPH, BLIT };
-enum { PLAY, MENU, MAP };      // what kind of scene
 void scene_begin(int kind);
 void scene_end(void);
 void scene_flip(void);

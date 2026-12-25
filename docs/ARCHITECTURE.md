@@ -1,19 +1,22 @@
 # How it works
 
 ## Translation
-`tools/recomp.py` follows every call and jump in MAIN.EXE from its entry point and writes one C function per call target, named `f_<segment>_<offset>`. MAIN.EXE is a 16-bit protected-mode program with five code segments. `tools/config.py` lists the few things that can't be found by following calls: functions reached through stored pointers, and one jump table.
+This happens on the player's computer each time the game starts, and takes about half a second. Nothing translated is stored or shipped.
+
+`src/recomp.c` follows every call and jump in the player's MAIN.EXE from its entry point and writes one C function per call target, named `f_<segment>_<offset>`. MAIN.EXE is a 16-bit protected-mode program with five code segments. `src/patches.c` lists the few things that can't be found by following calls: functions reached through stored pointers. The one jump table is in `recomp.c`.
+
+`src/compile.c` hands the C to TinyCC (`third_party/tinycc`), which compiles it in memory. The text of `src/patch.h` and `src/x86.h` goes in front of it; `tools/embed.py` puts both into the program. The new code reaches the host only through the pointers listed in `patch.h`.
+
+The addresses belong to one version of MAIN.EXE, so `known_program` in `src/data.c` checks it first.
 
 Registers (`R`), segment registers (`S_xx`), flags and the stack behave as on a real 386. Memory is one 16 MB array; a selector is an index into `sel_base`.
 
 A call pushes a real return address. A return pops it into `R_cs:R_ip` and returns from the C function. If the address isn't the caller's, the original was using `ret` as a jump, and `redirect` follows it.
 
-## Replacing a function
-Add `(segment, offset)` to `HOOKS` in `tools/config.py` and write `void hook_<segment>_<offset>(void)`. It must pop its return address and arguments as the original did. It can call the original as `f_<segment>_<offset>()`.
+## Changing the game
+`patches` in `src/patches.c` puts a line of C in front of one instruction. It can read the registers, jump to another instruction of the same function, and call what `src/patch.h` lists; a new function of the host has to be added there. Translation fails if a patch is never reached, so a wrong address can't go unnoticed.
 
-## Changing part of a function
-`PATCHES` in `tools/config.py` puts a line of C in front of one instruction. It can read the registers and jump to another instruction of the same function. The build stops if a patch is never reached, so a wrong address can't go unnoticed.
-
-`src/play.c` holds the changes to how the game plays: the jump, ropes, autofire, keys held from one screen to the next, autosave and the Setup menu. Each one follows a setting in `cfg` (`src/settings.c`).
+`src/play.c` holds the changes to how the game plays: the jump, ropes, autofire, keys held from one screen to the next, autosave and the Setup menu. Each one follows a setting in `cfg`, which patches see as `opt_...` (`src/settings.c`).
 
 ## Gameplay picture
 The original draws a 320x200 picture about 23 times a second. Patches note down what goes into each picture, and `src/scene.c` draws the same things again: wider, and at any moment between two of the game's frames.

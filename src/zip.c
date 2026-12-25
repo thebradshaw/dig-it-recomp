@@ -174,6 +174,8 @@ int zip_import(const char *zip, const char *dir) {
     u8 *data[GAME_FILES] = {0};
     u32 sizes[GAME_FILES];
     for (int i = 0; ok && i < GAME_FILES; i++) ok = (data[i] = unpack(z, (u32)size, game_files[i], &sizes[i])) != NULL;
+    int other = ok && !known_program(data[GAME_FILES - 1], sizes[GAME_FILES - 1]);      // MAIN.EXE
+    if (other) ok = 0;
     for (int i = 0; i < GAME_FILES; i++) {
         char path[1100];
         snprintf(path, sizeof path, "%s/%s", dir, game_files[i]);
@@ -183,5 +185,5 @@ int zip_import(const char *zip, const char *dir) {
         free(data[i]);
     }
     free(z);
-    return ok;
+    return other ? -1 : ok;
 }

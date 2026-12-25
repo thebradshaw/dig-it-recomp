@@ -3,6 +3,10 @@
 #include "enhance.h"
 #include <ctype.h>
 #include <setjmp.h>
+#ifdef _WIN32       // jump out of the game's code without looking for exception handlers in it
+#undef setjmp
+#define setjmp(buffer) _setjmp(buffer, NULL)
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
@@ -444,7 +448,7 @@ static void int21(void) {
     case 0x1A: break;
     case 0x25: vec[R.al].sel = S_ds.sel; vec[R.al].off = R.dx; break;
     case 0x2A: case 0x2C: {
-        time_t t = time(NULL);
+        time_t t = plat_date();
         struct tm *m = localtime(&t);
         if (R.ah == 0x2A) { R.cx = m->tm_year + 1900; R.dh = m->tm_mon + 1; R.dl = m->tm_mday; R.al = m->tm_wday; }
         else { R.ch = m->tm_hour; R.cl = m->tm_min; R.dh = m->tm_sec; R.dl = 0; }
