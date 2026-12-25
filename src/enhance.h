@@ -46,6 +46,13 @@ void host_wait(int ms);
 void host_logo(void);
 void host_title(void);
 void host_title_frame(int n);
+// cave.c
+#define CAVE_SIDE ((WIDE_W - NORMAL_W) / 2)     // how far the wide menu goes on beyond the original's ends
+#define CAVE_GAP (WIDE_W - NORMAL_W)            // how much further apart its two boards are
+#define CAVE_WIDTH (640 + CAVE_GAP + 2 * CAVE_SIDE)
+void cave_open(void);
+void cave_from(int at, int y, int *x, int *from_y);
+void menu_pixel(int x, int y, u8 *near, u8 *mask);
 // title.c
 enum { EARLY = 100 };                    // a frame before any creature is in view
 int logo_open(void);                     // these get ready; 0 if the pictures are missing

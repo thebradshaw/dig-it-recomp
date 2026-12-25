@@ -28,6 +28,7 @@ typedef struct {
 
 static Scene scenes[3], *cur = &scenes[0], *old = &scenes[1], *next = &scenes[2];
 static int recording, ready, flips, seen, hud;
+static int cave_ready;          // the wide menu has been worked out
 
 #define DS sel_base[game_entry[4] >> 3]
 static int dw(u16 at) { return (s16)r16(DS, at); }
@@ -43,6 +44,7 @@ static int planar(void) { return dw(0x7A54) != 0; }
 // ---- Noting down what the game draws ---------------------------------------
 
 void scene_begin(int kind) {
+    if (kind != MENU) cave_ready = 0;                   // the game's level changes
     next->kind = kind;
     next->width = kind == MAP ? (dw(0x129E) == 4 ? 320 : 960) : dw(0x7B2E);
     hud = 0;
@@ -240,36 +242,33 @@ static u16 column(int x, int flat) { return flat ? x : (x & 3) * 0x4000 + (x >> 
 // ---- The menu ---------------------------------------------------------------
 
 // The menu is a cave 640 wide with two boards in it, each made to fill a 320
-// wide screen. For the wide view the boards move apart so that each has a whole
-// screen to itself. The cave goes on beyond its ends turned around, and the
-// part between the boards is drawn forward, back and forward again.
+// wide screen. cave.c makes it wider, so that each has a whole screen to itself.
 enum {
-    CAVE = 640, SIDE = (WIDE_W - NORMAL_W) / 2,
-    TURN_BACK = 336, TURN_ON = 283,                     // between the boards, which take 43-274 and 345-613
-    GAP = 2 * (TURN_BACK - TURN_ON) + 1,                // = WIDE_W - NORMAL_W: how much further apart they are
+    SIDE = CAVE_SIDE, GAP = CAVE_GAP,
+    BOARD_ENDS = 274, BOARD_BEGINS = 345,               // the first and the second board of the original
 };
 
-static int cave_column(int at) {                        // the column of the original to draw at a wide position
-    int x = at - SIDE;
-    if (x < 0) return -1 - x;
-    if (x > TURN_BACK) x = x <= TURN_BACK + GAP / 2 + 1 ? 2 * TURN_BACK + 1 - x : x - GAP;
-    return x < CAVE ? x : 2 * CAVE - 1 - x;
+// One pixel of the original level and of its mask, which is 0 in front of the background.
+void menu_pixel(int x, int y, u8 *near, u8 *mask) {
+    u16 o = r16(DS, 0xA0BA + y * 2) + column(x, !planar());
+    *near = byte(sel_base[r16(DS, 0x7B3A + y * 2) >> 3] + o);
+    *mask = byte(sel_base[r16(DS, 0x87BA + y * 2) >> 3] + o);
 }
 
 static void draw_menu_layers(void) {
     int flat = !planar();
+    if (!cave_ready) cave_open();
+    cave_ready = 1;
     for (int y = 0; y < VIEW_H; y++) {
-        int b = mod((vy >> 1) + y, 200) * 2, row = (vy + y) * 2;
-        u32 near_row = sel_base[r16(DS, 0x7B3A + row) >> 3], mask_row = sel_base[r16(DS, 0x87BA + row) >> 3];
+        int b = mod((vy >> 1) + y, 200) * 2;
         u32 back_row = sel_base[r16(DS, 0x943A + b) >> 3];
-        u16 near_off = r16(DS, 0xA0BA + row), back_off = r16(DS, 0xB9BA + b);
+        u16 back_off = r16(DS, 0xB9BA + b);
         for (int x = 0; x < W; x++) {
-            int at = vx + x, c = cave_column(at);
-            // The far edges reach the boards again: rock from between the boards goes there instead.
-            if (at < SIDE && c > 40 && y >= 28 && y < 152) c = 342 - (c - 41);
-            if (at >= SIDE + GAP + CAVE && c < 616 && y >= 12 && y < 162) c = 276 + (615 - c);
-            u16 o = near_off + column(c, flat);
-            pic[y * W + x] = byte(near_row + o) | (byte(mask_row + o) & byte(back_row + (u16)(back_off + column(mod(vx * 3 / 8 + x - SIDE, 640), flat))));
+            int c, cy;
+            u8 near, mask;
+            cave_from(vx + x, y, &c, &cy);
+            menu_pixel(c, cy, &near, &mask);
+            pic[y * W + x] = near | (mask & byte(back_row + (u16)(back_off + column(mod(vx * 3 / 8 + x - SIDE, 640), flat))));
         }
     }
 }
@@ -283,14 +282,21 @@ static int floor_at(int x) {
     return (cave_floor[i] * (16 - f) + cave_floor[i + 1] * f) / 16;
 }
 
+static int floor_under(int at) {                        // the same for a place in the wide cave
+    int x = at - SIDE, past = x - BOARD_BEGINS, gap = BOARD_ENDS + GAP - BOARD_BEGINS;
+    if (past < 0) return floor_at(x);
+    if (past >= gap) return floor_at(x - GAP);
+    return (floor_at(BOARD_BEGINS) * (gap - past) + floor_at(BOARD_ENDS) * past) / gap;
+}
+
 // Moves something the menu draws to its place in the wide cave. What is on a
 // board stays on it; the animals on the floor walk the whole longer way.
 static void menu_place(const Draw *d, int *x, int *y) {
     int level = *x + vx, middle = level + 16;
-    if (d->kind == BLIT || *y + vy < 100) { *x += middle < (TURN_BACK + TURN_ON) / 2 ? SIDE : SIDE + GAP; return; }
+    if (d->kind == BLIT || *y + vy < 100) { *x += middle < (BOARD_ENDS + BOARD_BEGINS) / 2 ? SIDE : SIDE + GAP; return; }
     int first = 54, last = 603, at = first + SIDE + (middle - first) * (last - first + GAP) / (last - first);
     *x += at - middle;
-    *y += floor_at(cave_column(at)) - floor_at(middle);
+    *y += floor_under(at) - floor_at(middle);
 }
 
 // ---- The level --------------------------------------------------------------
