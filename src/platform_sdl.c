@@ -333,9 +333,11 @@ void plat_init(const Options *o) {
     SDL_WindowFlags f = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
     if (!SDL_CreateWindowAndRenderer("Dig It!", 1280, 720, f, &window, &renderer))
         fatal("Could not open a window: %s", SDL_GetError());
+#ifndef _WIN32  // on Windows SDL takes the program's own icon, which has a drawing for each size
     SDL_Surface *icon = SDL_LoadPNG_IO(SDL_IOFromConstMem(icon_png, icon_png_size), true);
     if (icon) SDL_SetWindowIcon(window, icon);
     SDL_DestroySurface(icon);
+#endif
     SDL_SetRenderVSync(renderer, 1);
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, WIDE_W, VIEW_H);
     video = SDL_CreateMutex();

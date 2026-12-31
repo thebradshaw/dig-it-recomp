@@ -1,3 +1,4 @@
+<p align="center"><img alt="" src="res/icon.png" width="128"></p>
 <h1 align="center"><img alt="Dig It! Recomp" src="res/logo.png" width="420"></h1>
 
 <p align="center">A native PC port of <b>Dig It!</b>, the 1996 DOS platformer by Pixel Painters, for Windows and Linux.<br>Widescreen, smooth motion, instant jumps, gamepads and cleaner sound, with the original's gameplay recompiled from your own copy.<br>Made by Vibe Slop Studios.</p>
@@ -86,7 +87,7 @@ These can be changed in the launcher.
 
 ## Status
 
-Version 1.0. All four worlds run on Windows and Linux. The port was tested mostly with automated play, compared picture by picture with the original's drawing, and it has not had a full play-through yet. Found something wrong? Please [open an issue](../../issues) with a screenshot.
+Version 1.0.1. All four worlds run on Windows and Linux. The port was tested mostly with automated play, compared picture by picture with the original's drawing, and it has not had a full play-through yet. Found something wrong? Please [open an issue](../../issues) with a screenshot.
 
 ## Building
 
@@ -113,4 +114,4 @@ This port is made by **Vibe Slop Studios**. If you enjoy it, you can [buy me a c
 
 ## License
 
-The port's own code, tools and notes are free software under the [GNU General Public License, version 3](LICENSE). The license does not cover the original game: its program, graphics, levels, music, text and name belong to their owners, as do the screenshots, and the logo drawn after the original's. None of the game's files or code is in this repository or its downloads, and nothing here grants any rights to them. Third-party parts keep the licenses above.
+The port's own code, tools and notes are free software under the [GNU General Public License, version 3](LICENSE). The license does not cover the original game: its program, graphics, levels, music, text and name belong to their owners, as do the screenshots, and the logo and icon drawn after the original's. None of the game's files or code is in this repository or its downloads, and nothing here grants any rights to them. Third-party parts keep the licenses above.
